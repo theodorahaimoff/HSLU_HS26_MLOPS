@@ -92,9 +92,11 @@ Each entry names the review label it answers, so `docs/ms2_summary.pdf` can refe
 
 ## D5 · Download dates for every source
 
-**Decision.** Each ingested file is stored with its download date, and for SAKE also its release date. New SAKE releases are found by listing the resources of the CKAN dataset, not by watching one fixed file URL.
+**Decision.** Each ingested file is stored with its download date, and for SAKE also its release date. New SAKE releases are found by searching the BFS datasets in CKAN for the table number `ts-x-03.03.01.03a` (or the German title) and taking the newest CSV resource of the newest match, not by watching one fixed dataset name or file URL.
 
 **Why.** A new quarterly release may be published as a separate resource (review point A1), and WEA values can be revised (D2). Storing dates makes it clear which data version every forecast used, and lets features be built only from data available at each cutoff, so nothing from the future leaks into the backtest.
+
+**Incident (12–21.11.2026).** The first version looked the dataset up by its fixed CKAN name. The BFS creates a new dataset for every release (the August dataset was created on the Q2 release day, 18.08) and removes the old one, so from 12.11 the lookup returned 404 and every scheduled run failed before writing anything. The search by table number replaced the fixed name. Lesson: the release-detection risk named in A1 was real, and only the resource level had been made robust, not the dataset level.
 
 ## D6 · Target: year-on-year change
 

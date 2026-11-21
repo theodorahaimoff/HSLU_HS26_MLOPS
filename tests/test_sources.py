@@ -94,7 +94,8 @@ def test_pull_sake_takes_the_newest_csv_resource(monkeypatch, sake_csv):
     class Response:
         content = sake_csv
 
-    monkeypatch.setattr(sources, "ckan", lambda action, **params: package)
+    package |= {"id": "new", "name": "sake-2026-q3", "url": "https://www.bfs.admin.ch/asset/de/ts-x-03.03.01.03a"}
+    monkeypatch.setattr(sources, "ckan", lambda action, **params: {"results": [package]})
     monkeypatch.setattr(sources, "http_get", lambda url: downloaded.append(url) or Response())
 
     content, meta = sources.pull_sake()
@@ -130,3 +131,39 @@ def test_validate_sources_stops_on_future_periods(sources, two_segments):
     sake, wea, lik, _ = sources
     with pytest.raises(SourceError, match="lies after"):
         validate_sources(sake, wea, lik, "2014-01-15")  # files contain weeks and months after this date
+
+
+def ckan_results(*packages):
+    """A fake CKAN package_search that returns the given datasets for every query."""
+    return lambda action, **params: {"results": list(packages)}
+
+
+def test_find_sake_package_follows_a_recreated_dataset(monkeypatch):
+    """A1: the BFS replaces the dataset on every release; the newest one with the same table number is found."""
+    from src.feature_pipeline import sources
+
+    table_url = "https://www.bfs.admin.ch/asset/de/ts-x-03.03.01.03a"
+    old = {"id": "1", "name": "erwerbslosenquote-old", "url": table_url, "issued": "2026-08-18T06:30:00+00:00"}
+    new = {"id": "2", "name": "erwerbslosenquote-new", "url": table_url, "issued": "2026-11-18T06:30:00+00:00"}
+    other = {"id": "3", "name": "erwerbslose-rav", "url": "https://www.bfs.admin.ch/asset/de/ts-x-03.03.01.99",
+             "issued": "2026-12-01T06:30:00+00:00"}
+    monkeypatch.setattr(sources, "ckan", ckan_results(old, other, new))
+    assert sources.find_sake_package()["name"] == "erwerbslosenquote-new"
+
+
+def test_find_sake_package_matches_on_title_when_url_changes(monkeypatch):
+    from src.feature_pipeline import config as cfg
+    from src.feature_pipeline import sources
+
+    renamed = {"id": "1", "name": "x", "url": "https://www.bfs.admin.ch/asset/de/36999999",
+               "title": {"de": cfg.SAKE_TITLE_DE, "fr": "..."}, "issued": "2026-11-18"}
+    monkeypatch.setattr(sources, "ckan", ckan_results(renamed))
+    assert sources.find_sake_package()["name"] == "x"
+
+
+def test_find_sake_package_fails_clearly_when_missing(monkeypatch):
+    from src.feature_pipeline import sources
+
+    monkeypatch.setattr(sources, "ckan", ckan_results({"id": "3", "name": "other", "url": "https://x/ts-x-01", "title": "Other"}))
+    with pytest.raises(RuntimeError, match="no BFS dataset for table ts-x-03.03.01.03a"):
+        sources.find_sake_package()

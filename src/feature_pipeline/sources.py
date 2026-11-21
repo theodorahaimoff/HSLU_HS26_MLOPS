@@ -59,9 +59,38 @@ def parse_quarter(value):
 # --- Pull -------------------------------------------------------------------------------------------
 
 
+def _is_sake_dataset(pkg: dict) -> bool:
+    url = (pkg.get("url") or "").rstrip("/")
+    title = pkg.get("title")
+    title_de = title.get("de") if isinstance(title, dict) else title
+    return url.endswith(cfg.SAKE_TABLE) or (title_de or "").strip() == cfg.SAKE_TITLE_DE
+
+
+def find_sake_package() -> dict:
+    """Find the current SAKE dataset in CKAN (A1).
+
+    The BFS publishes every release as a new dataset with a new name and removes the previous one, so a fixed
+    dataset name stops working after a release. The dataset is searched for among the BFS datasets instead and
+    recognised by its table number (end of its url) or its German title; the newest one wins.
+    """
+    found: dict[str, dict] = {}
+    for query in (cfg.SAKE_TABLE, "Erwerbslosenquote ILO Geschlecht Nationalität Altersgruppen"):
+        result = ckan("package_search", q=query, fq=f"organization:{cfg.BFS_ORGANIZATION}", rows=100)
+        found |= {p["id"]: p for p in result.get("results", []) if _is_sake_dataset(p)}
+        if found:
+            break
+    if not found:
+        raise RuntimeError(f"no BFS dataset for table {cfg.SAKE_TABLE} found in CKAN")
+    if len(found) > 1:
+        print(f"SAKE: {len(found)} matching datasets, taking the newest")
+    return max(found.values(), key=lambda p: p.get("issued") or p.get("metadata_created") or "")
+
+
 def pull_sake(offline: bool = False) -> Pull:
-    """Look up the CSV resource in the CKAN dataset on every run instead of using a fixed URL (A1)."""
-    pkg = json.loads(read_snapshot("sake_ckan", ".json")) if offline else ckan("package_show", id=cfg.SAKE_DATASET)
+    """Find the current dataset, then its newest CSV resource, on every run (A1)."""
+    pkg = json.loads(read_snapshot("sake_ckan", ".json")) if offline else find_sake_package()
+    if not offline:
+        print(f"SAKE dataset: {pkg['name']} (issued {(pkg.get('issued') or '')[:10]})")
     csvs = [r for r in pkg["resources"] if "CSV" in (r.get("format") or "").upper()]
     if not csvs:
         raise RuntimeError("SAKE dataset has no CSV resource")

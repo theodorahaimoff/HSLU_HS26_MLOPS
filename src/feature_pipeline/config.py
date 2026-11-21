@@ -6,7 +6,14 @@ from src.common.config import ROOT
 
 # --- Sources ---
 CKAN = "https://ckan.opendata.swiss/api/3/action"
-SAKE_DATASET = "erwerbslosenquote-gemass-ilo-nach-geschlecht-nationalitat-und-altersgruppen-durchschnittliche-m"
+# The BFS publishes every SAKE release as a new CKAN dataset (new name, new identifier) and removes the old one,
+# so the dataset is searched for on every run. Stable across releases: the BFS table number and the German title.
+BFS_ORGANIZATION = "bundesamt-fur-statistik-bfs"
+SAKE_TABLE = "ts-x-03.03.01.03a"  # end of the dataset's url, e.g. https://www.bfs.admin.ch/asset/de/ts-x-03.03.01.03a
+SAKE_TITLE_DE = (
+    "Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen. "
+    "Durchschnittliche Monats-, Quartals- und Jahreswerte"
+)
 WEA_URL = "https://scheduler.swissdatas.ch/scheduled/wwa.csv"
 LIK_URL = "https://data.snb.ch/api/cube/plkopr/data/csv/en"
 
