@@ -1,5 +1,8 @@
 """Sources, scope and publication lags of the feature pipeline (see docs/decisions.md, D2–D7)."""
 
+import os
+from pathlib import Path
+
 import pandas as pd
 
 from src.common.config import ROOT
@@ -17,8 +20,10 @@ SAKE_TITLE_DE = (
 WEA_URL = "https://scheduler.swissdatas.ch/scheduled/wwa.csv"
 LIK_URL = "https://data.snb.ch/api/cube/plkopr/data/csv/en"
 
-# --- Offline mode: dated snapshots from notebook 01 ---
-SNAPSHOT_DIR = ROOT / "data/raw/exploration"
+# --- Offline mode (E4): snapshots committed under tests/fixtures/ so `run --offline` works from a clean checkout.
+# Override with the SNAPSHOT_DIR environment variable (e.g. to use the larger data/raw/exploration/ directory).
+_snapshot_dir_env = os.environ.get("SNAPSHOT_DIR", "")
+SNAPSHOT_DIR: Path = Path(_snapshot_dir_env) if _snapshot_dir_env else ROOT / "tests/fixtures"
 SNAPSHOT_DATE = "2026-10-15"
 
 # --- Scope (notebook 01, section 3) ---

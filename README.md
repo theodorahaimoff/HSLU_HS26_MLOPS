@@ -2,11 +2,16 @@
 
 MLOps HS26 semester project (P04) — Hochschule Luzern
 
-Forecasts Switzerland's ILO unemployment rate for the **next quarter**: the national total and 44 demographic
-segments (gender × nationality × age group), 45 series in total. Between the quarterly releases the forecast is
-refreshed as a nowcast from weekly and monthly economic indicators.
+[![CI](https://github.com/theodorahaimoff/HSLU_HS26_MLOPS/actions/workflows/ci.yml/badge.svg)](https://github.com/theodorahaimoff/HSLU_HS26_MLOPS/actions/workflows/ci.yml)
+[![Feature pipeline](https://github.com/theodorahaimoff/HSLU_HS26_MLOPS/actions/workflows/feature_pipeline.yml/badge.svg)](https://github.com/theodorahaimoff/HSLU_HS26_MLOPS/actions/workflows/feature_pipeline.yml)
+[![Training pipeline](https://github.com/theodorahaimoff/HSLU_HS26_MLOPS/actions/workflows/training_pipeline.yml/badge.svg)](https://github.com/theodorahaimoff/HSLU_HS26_MLOPS/actions/workflows/training_pipeline.yml)
 
-[Proposal (MS1)](docs/proposal.pdf) · [Decision log](docs/decisions.md) · [MS2 summary](docs/ms2_summary.pdf)
+An **estimate of a quarter not yet published** (a nowcast) of Switzerland's ILO unemployment rate: the national
+total and 44 demographic segments (gender × nationality × age group), 45 series in total. The latest official
+release (SAKE, quarterly) is the base; between releases the estimate is refreshed from weekly and monthly economic
+indicators, so it tracks the most current information rather than providing a future outlook.
+
+[Proposal (MS1)](docs/proposal.pdf) · [Decision log](docs/decisions.md) · [MS2 summary](docs/ms2_summary.pdf) · [MS3 summary](docs/ms3_summary.pdf)
 
 ## Status
 
@@ -14,8 +19,14 @@ refreshed as a nowcast from weekly and monthly economic indicators.
 |---|---|
 | MS1 · Proposal | ✅ submitted, reviews answered in [`docs/ms2_summary.pdf`](docs/ms2_summary.pdf) |
 | **MS2 · Feature pipeline** | ✅ live ingestion + backfill, leakage-checked features in a versioned feature store on GCS, scheduled daily |
-| MS3 · Training pipeline | planned: pooled LightGBM, W&B tracking and registry, retrain on a new SAKE release |
+| **MS3 · Training pipeline** | ✅ pooled LightGBM, walk-forward backtest, auto-retrain on new SAKE release, W&B tracking |
 | MS4 · Inference + UI | planned: batch forecasts for all 45 segments, deployed on Cloud Run |
+
+**Where to look first (MS3):**
+[`src/training_pipeline/train.py`](src/training_pipeline/train.py) — walk-forward backtest and final model ·
+[`tests/test_train.py`](tests/test_train.py) — no-leakage and forecast-formula tests ·
+[`.github/workflows/training_pipeline.yml`](.github/workflows/training_pipeline.yml) — triggered on new SAKE release ·
+[`docs/ms3_summary.pdf`](docs/ms3_summary.pdf) — results, W&B link, review responses.
 
 **Where to look first (MS2):**
 [`src/feature_pipeline/features.py`](src/feature_pipeline/features.py) builds the features and checks them for leakage ·
@@ -55,8 +66,9 @@ flowchart LR
 **Scope.** SAKE from 2010Q1, the first quarter with the full gender × nationality × age breakdown. The 65+ age group
 is excluded. This gives the national total plus 44 segments, with no missing values.
 
-**How it stays live.** SAKE changes once a quarter, so the forecast is a nowcast: new WEA values arrive weekly and
-new LIK values monthly, and each refreshes the features. A new SAKE release will trigger retraining (D1, D4).
+**How it stays live.** SAKE changes once a quarter, so the estimate is a nowcast — an estimate of the current
+quarter's rate before the official figure is published, not an outlook for a future period. New WEA values arrive
+weekly and new LIK values monthly, and each refreshes the features. A new SAKE release triggers retraining (D1, D4).
 
 **Target.** The year-on-year change of the rate in the target quarter; the forecast is the same quarter last year
 plus the predicted change, because SAKE is not seasonally adjusted (D6). Success target: at least 15 % lower MAE than
@@ -77,18 +89,23 @@ feature_store/features/version=<run date>/
     manifest.json                                    source hashes, git commit, lags, columns
 ```
 
-Each run recomputes the full **backfill** (one row set per SAKE release since 2011Q1, the training data) and adds
-**refresh** rows as of the run date (the newest nowcast). Every row is computed only from values that were
-published by its `as_of` date (point-in-time correct, D7). Before anything is written, every pull is validated
-(structure and plausible value ranges, D14) and the features are checked for leakage; the run stops if a check fails.
+Each run recomputes the full **backfill** (one row set per SAKE release since 2011Q1, plus one per calendar-month end
+between consecutive releases, the training data) and adds **refresh** rows as of the run date (the newest nowcast).
+Every row is computed only from values that were published by its `as_of` date (point-in-time correct, D7).
+Before anything is written, every pull is validated (structure and plausible value ranges, D14) and the features are
+checked for leakage; the run stops if a check fails.
+
+Versions use UTC run timestamps (`2026-12-02T171530Z`) so a second run on the same day keeps the first (A1).
+`features.parquet` is written first; a version is only visible to readers once its `manifest.json` exists.
 
 | Group | Columns |
 |---|---|
-| Keys | `as_of`, `kind` (release / refresh), `segment`, `quarter_t`, `target_quarter` |
+| Keys | `as_of`, `kind` (release / month_end / refresh), `segment`, `quarter_t`, `target_quarter` |
 | Segment | `gender`, `nationality`, `age_group`, `target_qoy` |
 | Own history | `rate_t`, `rate_t1`, `rate_t3`, `yoy_t`, `status_t` (BFS reliability code) |
 | WEA | `wea_13w`, `wea_q1` … `wea_q4` |
 | Inflation | `lik_latest`, `lik_q1` … `lik_q4` |
+| Audit | `wea_last_week`, `lik_last_month`, `sake_released`, `days_since_release` |
 | Labels | `y_rate`, `y_yoy` (empty for the quarter still to forecast) |
 
 Read it with `src.common.feature_store.load_features(store, version=None)`, the latest version by default.
@@ -112,8 +129,18 @@ Training (MS3) and UI (MS4) packages are separate dependency groups, installed o
 
 ```bash
 uv run python -m src.feature_pipeline.run              # live sources; writes to GCS if GCS_BUCKET is set, else to data/
-uv run python -m src.feature_pipeline.run --offline    # snapshots in data/raw/exploration (from notebook 01), writes to data/
+uv run python -m src.feature_pipeline.run --offline    # snapshots in tests/fixtures/, writes to data/ (E4)
 uv run python -m src.training_pipeline.baselines       # MAE of the two naive baselines on the latest version (B2)
+```
+
+**Training pipeline** (MS3)
+
+```bash
+uv sync --locked --group train
+uv run python -m src.training_pipeline.train --offline --no-wandb   # offline mode, no W&B key needed
+uv run python -m src.training_pipeline.train                        # live GCS feature store + W&B
+uv run python -m src.training_pipeline.train --feature-version V    # specific feature version
+uv run python -m src.training_pipeline.monitor --offline            # input drift and nowcast stability check
 ```
 
 To write to the bucket, copy `.env.example` to `.env` and fill in `GCS_BUCKET` and the path to a service-account

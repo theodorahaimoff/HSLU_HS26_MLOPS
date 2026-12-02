@@ -17,11 +17,15 @@ concurrency:
 
 permissions:
   contents: read
+  issues: write # E5: open an issue on failure
 
 jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      new_sake_release: ${{ steps.pipeline.outputs.new_sake_release }}
+      feature_version: ${{ steps.pipeline.outputs.feature_version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -41,6 +45,31 @@ jobs:
           credentials_json: ${{ secrets.GCP_KEY_JSON }}
 
       - name: Run feature pipeline
+        id: pipeline
         env:
           GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
         run: uv run python -m src.feature_pipeline.run
+
+      # E5: open a GitHub issue when the pipeline fails so the team is notified
+      - name: Open issue on failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = `Feature pipeline failed: ${new Date().toISOString().slice(0,10)}`;
+            const body = `The feature pipeline failed in run [${context.runId}](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}).\n\nPlease investigate and re-run once fixed.`;
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title,
+              body,
+              labels: ['pipeline-failure'],
+            });
+
+  train:
+    needs: run
+    if: needs.run.outputs.new_sake_release == 'true'
+    uses: ./.github/workflows/training_pipeline.yml
+    with:
+      feature_version: ${{ needs.run.outputs.feature_version }}
+    secrets: inherit

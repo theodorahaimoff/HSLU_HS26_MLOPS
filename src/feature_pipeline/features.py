@@ -11,7 +11,7 @@ from src.common.feature_store import LABEL_COLUMNS
 from src.feature_pipeline import config as cfg
 
 KEY_COLUMNS = ["as_of", "kind", "segment", "quarter_t", "target_quarter"]
-AUDIT_COLUMNS = ["wea_last_week", "lik_last_month", "sake_released"]
+AUDIT_COLUMNS = ["wea_last_week", "lik_last_month", "sake_released", "days_since_release"]
 
 
 def available(df: pd.DataFrame, as_of: pd.Timestamp) -> pd.DataFrame:
@@ -67,16 +67,42 @@ def build_features(
         }
     )
     f["y_yoy"] = f["y_rate"] - f["rate_t3"]
+    # D15: days_since_release is an AUDIT column only, not a model feature – see decisions.md
+    f["days_since_release"] = (as_of - seg["available_from"]).dt.days.values
     return f.rename_axis("segment").reset_index()
+
+
+def _month_ends_between(start: pd.Timestamp, end: pd.Timestamp) -> list[pd.Timestamp]:
+    """Month-end dates strictly between start and end (exclusive on both sides)."""
+    # Generate month-end dates in the half-open interval (start, end)
+    months = pd.date_range(start=start, end=end, freq="ME")
+    return [m for m in months if start < m < end]
 
 
 def backfill(
     sake: pd.DataFrame, wea: pd.DataFrame, lik: pd.DataFrame, releases: pd.Series, run_date: str
 ) -> pd.DataFrame:
-    """Release rows for every SAKE release since 2011Q1, plus refresh rows as of the run date."""
+    """Release and month-end rows for every SAKE release since 2011Q1, plus refresh rows as of the run date.
+
+    For each pair of consecutive SAKE releases, one ``month_end`` row set is added per calendar-month end
+    between them (D15: gives the backtest the same offsets as the live nowcast). Month-ends from the latest
+    release up to the run date are also included.  Release and refresh rows are kept as before.
+    """
     first_t = cfg.START_QUARTER + 4  # first quarter with a value 4 quarters earlier, needed for yoy_t
     dates = releases[(releases.index >= first_t) & (releases <= pd.Timestamp(run_date))]
     parts = [build_features(d, sake, wea, lik, kind="release") for d in dates]
+
+    # Month-end rows between consecutive releases
+    sorted_dates = sorted(dates.tolist())
+    for i in range(len(sorted_dates) - 1):
+        for me in _month_ends_between(sorted_dates[i], sorted_dates[i + 1]):
+            parts.append(build_features(me, sake, wea, lik, kind="month_end"))
+
+    # Month-ends from the latest release up to the run date (exclusive: run_date itself is the refresh row)
+    latest_release = sorted_dates[-1] if sorted_dates else pd.Timestamp(run_date)
+    for me in _month_ends_between(latest_release, pd.Timestamp(run_date)):
+        parts.append(build_features(me, sake, wea, lik, kind="month_end"))
+
     if pd.Timestamp(run_date) > dates.max():
         parts.append(build_features(run_date, sake, wea, lik, kind="refresh"))
     return pd.concat(parts, ignore_index=True)

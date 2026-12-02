@@ -5,6 +5,7 @@ uv run python -m src.feature_pipeline.run --offline   # snapshots of notebook 01
 """
 
 import argparse
+import os
 from datetime import UTC, datetime
 
 from src.common.config import git_commit
@@ -24,13 +25,17 @@ from src.feature_pipeline.sources import (
 
 
 def run(offline: bool = False) -> str:
-    run_date = cfg.SNAPSHOT_DATE if offline else datetime.now(UTC).strftime("%Y-%m-%d")
+    now = datetime.now(UTC)
+    # A1: version = run timestamp so a second run on the same day keeps the first
+    run_date = cfg.SNAPSHOT_DATE if offline else now.strftime("%Y-%m-%d")
+    version = cfg.SNAPSHOT_DATE if offline else now.strftime("%Y-%m-%dT%H%M%SZ")
     store = get_store(offline)
-    print(f"run date {run_date} | {'offline' if offline else 'live'} | storage {store.uri('')}")
+    print(f"run date {run_date} | version {version} | {'offline' if offline else 'live'} | storage {store.uri('')}")
 
-    # 1 · Pull and store every pull with its download date (D5)
+    # 1 · Pull and store every pull with its download date (D5); A1: timestamp in raw filename
     pulls = pull_all(offline)
-    log, this_run = record_pulls(store, pulls, run_date)
+    raw_stamp = cfg.SNAPSHOT_DATE if offline else now.strftime("%Y-%m-%dT%H%M%SZ")
+    log, this_run = record_pulls(store, pulls, raw_stamp)
     new_sake = is_new_sake_release(this_run)
     for _, row in this_run.iterrows():
         print(f"  {row['source']:4}  latest {row['latest_period']:10}  new: {row['is_new']:5}  {row['file']}")
@@ -43,16 +48,17 @@ def run(offline: bool = False) -> str:
     sake["available_from"] = sake["quarter"].map(releases)
     validate_sources(sake, wea, lik, run_date)
 
-    # 3–4 · Features: backfill since 2011 plus refresh rows for the run date
+    # 3–4 · Features: backfill since 2011 plus month-end rows and refresh rows for the run date
     features = backfill(sake, wea, lik, releases, run_date)
 
     # 5 · Leakage and completeness checks
     check_features(features, sake, wea, lik, releases, run_date)
 
-    # 6 · Store a new version
+    # 6 · Store a new version (parquet first, manifest last: A1)
     manifest = {
-        "version": run_date,
-        "created": datetime.now(UTC).isoformat(timespec="seconds"),
+        "version": version,
+        "run_date": run_date,
+        "created": now.isoformat(timespec="seconds"),
         "git_commit": git_commit(),
         "offline": offline,
         "rows": len(features),
@@ -64,8 +70,16 @@ def run(offline: bool = False) -> str:
             "index"
         ),
     }
-    location = write_version(store, run_date, features, manifest)
+    location = write_version(store, version, features, manifest)
     print(f"stored {location}: {len(features):,} rows, new SAKE release: {new_sake}")
+
+    # A1 / Step 4: expose outputs so the GitHub Actions training job can consume them
+    github_output = os.getenv("GITHUB_OUTPUT")
+    if github_output:
+        with open(github_output, "a") as fh:
+            fh.write(f"new_sake_release={'true' if new_sake else 'false'}\n")
+            fh.write(f"feature_version={version}\n")
+
     return location
 
 

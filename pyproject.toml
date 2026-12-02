@@ -17,6 +17,7 @@ dependencies = [
 [dependency-groups]
 train = [
     "lightgbm>=4.3",
+    "scikit-learn>=1.9.1",
     "wandb>=0.17",
 ]
 ui = [

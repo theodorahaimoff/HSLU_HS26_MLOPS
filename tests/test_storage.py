@@ -57,3 +57,29 @@ def test_rerun_on_the_same_day_replaces_that_days_entries(store):
     _, rerun = record_pulls(store, pulls(), "2026-10-25")
     assert (rerun["is_new"] == "True").all()  # still new compared with earlier days
     assert len(load_pull_log(store)) == 2
+
+
+def test_two_versions_same_day_are_both_kept(store):
+    """A1: two runs on the same day use different timestamps and both versions are kept."""
+    write_version(store, "2026-12-02T090000Z", pd.DataFrame({"x": [1.0]}), {"v": "first"})
+    write_version(store, "2026-12-02T150000Z", pd.DataFrame({"x": [2.0]}), {"v": "second"})
+    versions = feature_versions(store)
+    assert "2026-12-02T090000Z" in versions
+    assert "2026-12-02T150000Z" in versions
+    # Latest is the second (lexicographic order: T15 > T09)
+    assert load_features(store)["x"].iloc[0] == 2.0
+    assert load_features(store, "2026-12-02T090000Z")["x"].iloc[0] == 1.0
+
+
+def test_version_without_manifest_is_not_listed(store):
+    """A1: a partial write (parquet only, no manifest) is invisible to feature_versions."""
+    import io as _io
+    # Write only the parquet, not the manifest
+    buf = _io.BytesIO()
+    pd.DataFrame({"x": [42.0]}).to_parquet(buf, index=False)
+    store.write("feature_store/features/version=2026-12-01T120000Z/features.parquet", buf.getvalue())
+    # Should not appear
+    assert feature_versions(store) == []
+    # After writing the manifest it appears
+    write_version(store, "2026-12-01T120000Z", pd.DataFrame({"x": [42.0]}), {"v": "complete"})
+    assert "2026-12-01T120000Z" in feature_versions(store)

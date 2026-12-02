@@ -2,11 +2,15 @@
 
 Layout, in the bucket or under data/:
 
-    feature_store/features/version=<run date>/features.parquet
-    feature_store/features/version=<run date>/manifest.json
+    feature_store/features/version=<timestamp>/features.parquet
+    feature_store/features/version=<timestamp>/manifest.json
 
-The feature pipeline writes a new version per run; the training and inference pipelines read the
-latest one, or a fixed version for a reproducible run.
+Version names are UTC run timestamps, e.g. ``2026-12-02T171530Z``, so a second run on the same day
+keeps the first (A1). Old date-only versions (``2026-10-15``) still load and sort correctly because
+ISO date strings sort before ISO datetime strings of the same day.
+
+``feature_versions()`` only lists versions that have a manifest.json (A1: a partial write without a
+manifest is never visible to readers). ``features.parquet`` is always written first.
 """
 
 import io
@@ -21,19 +25,25 @@ LABEL_COLUMNS = ["y_rate", "y_yoy"]
 
 
 def write_version(store: Store, version: str, features: pd.DataFrame, manifest: dict) -> str:
-    """Write one feature version and its manifest. A second write with the same version overwrites it."""
+    """Write features.parquet first, manifest.json last (A1: a partial write has no manifest)."""
     folder = f"{FEATURES_PREFIX}/version={version}"
     buffer = io.BytesIO()
     features.to_parquet(buffer, index=False)
     store.write(f"{folder}/features.parquet", buffer.getvalue())
+    # Write manifest last: a reader only sees this version once the manifest exists (A1)
     store.write(f"{folder}/manifest.json", json.dumps(manifest, indent=2, default=str).encode())
     return store.uri(folder)
 
 
 def feature_versions(store: Store) -> list[str]:
-    """All stored versions, oldest first, e.g. ['2026-10-25', '2026-11-02']."""
+    """All complete versions (have a manifest.json), oldest first.
+
+    Supports both old date-only names (``2026-10-15``) and new timestamp names
+    (``2026-12-02T171530Z``); both sort correctly as strings.
+    """
     keys = store.list(FEATURES_PREFIX)
-    return sorted({k.split("version=", 1)[1].split("/", 1)[0] for k in keys if k.endswith("features.parquet")})
+    # A1: only versions that have a manifest are visible to readers
+    return sorted({k.split("version=", 1)[1].split("/", 1)[0] for k in keys if k.endswith("manifest.json")})
 
 
 def load_features(store: Store, version: str | None = None) -> pd.DataFrame:

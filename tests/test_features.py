@@ -1,9 +1,10 @@
-"""Leakage and label tests for the feature rows (D6, D7)."""
+"""Leakage and label tests for the feature rows (D6, D7, D15)."""
 
 import pandas as pd
 import pytest
 
-from src.feature_pipeline.features import LeakageError, backfill, build_features, check_features
+from src.feature_pipeline import config as cfg
+from src.feature_pipeline.features import LeakageError, _month_ends_between, backfill, build_features, check_features
 from tests.conftest import RUN_DATE
 
 
@@ -73,3 +74,45 @@ def test_release_rows_respect_the_lags(sources):
     assert row["quarter_t"] == "2012Q2"
     assert row["wea_last_week"] + pd.Timedelta(days=24) <= as_of < row["wea_last_week"] + pd.Timedelta(days=31)
     assert row["lik_last_month"] == "2012-06"  # July is only published on 21.08
+
+
+def test_backfill_has_month_end_rows(features, sources):
+    """B1: month_end rows exist in the backfill between consecutive SAKE releases."""
+    month_end_rows = features[features["kind"] == "month_end"]
+    assert len(month_end_rows) > 0, "no month_end rows found"
+    # Every month-end as_of must fall on the last day of its month
+    as_of_dates = month_end_rows["as_of"]
+    assert (as_of_dates.dt.day == as_of_dates.dt.days_in_month).all(), "some month_end rows are not at month end"
+
+
+def test_month_end_rows_have_no_leakage(features, sources):
+    """B1: month_end rows pass the same leakage check as release and refresh rows."""
+    sake, wea, lik, releases = sources
+    check_features(features, sake, wea, lik, releases, RUN_DATE, n_truncation_dates=3)
+
+
+def test_days_since_release_is_non_negative_and_audit_only(features):
+    """D15: days_since_release is non-negative and not in feature_columns."""
+    from src.feature_pipeline.features import AUDIT_COLUMNS, feature_columns
+    assert (features["days_since_release"] >= 0).all()
+    # It must be in AUDIT_COLUMNS (excluded from model features)
+    assert "days_since_release" in AUDIT_COLUMNS
+    assert "days_since_release" not in feature_columns(features)
+    # Release rows have days_since_release == 0
+    release_rows = features[features["kind"] == "release"]
+    assert (release_rows["days_since_release"] == 0).all()
+
+
+def test_month_end_row_count_as_expected(features, sources):
+    """B1: each pair of consecutive release dates produces the right number of month-end rows."""
+    _, _, _, releases = sources
+    first_t = cfg.START_QUARTER + 4
+    dates = sorted(releases[(releases.index >= first_t) & (releases <= pd.Timestamp(RUN_DATE))].tolist())
+    expected_month_ends = 0
+    for i in range(len(dates) - 1):
+        expected_month_ends += len(_month_ends_between(dates[i], dates[i + 1]))
+    # Also add month-ends from the last release to the run date
+    expected_month_ends += len(_month_ends_between(dates[-1], pd.Timestamp(RUN_DATE)))
+    n_segments = features["segment"].nunique()
+    actual = len(features[features["kind"] == "month_end"])
+    assert actual == expected_month_ends * n_segments

@@ -24,7 +24,7 @@ jobs:
           enable-cache: true
 
       - name: Install from uv.lock (fails if the lockfile is stale)
-        run: uv sync --locked
+        run: uv sync --locked --group train
 
       - name: Lint
         run: uv run ruff check

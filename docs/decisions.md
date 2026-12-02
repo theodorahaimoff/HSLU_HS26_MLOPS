@@ -19,6 +19,11 @@ Each entry names the review label it answers, so `docs/ms2_summary.pdf` can refe
 | D12 | 2026-11-02 | Feature pipeline scheduled daily instead of weekly | E1 |
 | D13 | 2026-11-02 | Batch inference with a Streamlit UI; no FastAPI service | E3 |
 | D14 | 2026-11-02 | Validate structure and plausible value ranges of every pull before building features | data quality |
+| D15 | 2026-12-02 | `days_since_release` is an audit column only, not a model feature | B1 |
+| D16 | 2026-12-02 | Hierarchical reconciliation: not yet, planned MS4 | B3 |
+| D17 | 2026-12-02 | Hyperparameter optimisation: not yet, planned MS4 | E2 |
+| D18 | 2026-12-02 | Confidence intervals: not yet, planned MS4 | E3 |
+| D19 | 2026-12-02 | SAKE before 2010 not fully comparable; keep 2010Q1 scope | B4 |
 
 ---
 
@@ -214,4 +219,32 @@ Window: the last 12 target quarters, 2023Q3–2026Q2, the same window as the wal
 | Latest quarter, week, month | not after the run date | – |
 
 **Why these bounds.** Wide enough that a real crisis worse than COVID still passes (the job should not fail on real data), narrow enough to catch unit and scale changes, which shift values by a factor of 100. The national total has its own, tighter range because a scale error shows up there most clearly. The bounds are in `src/feature_pipeline/config.py`; drift on the inputs (gradual change within the bounds) is a separate check for MS3/MS4.
+
+## D15 · `days_since_release` as audit column only (B1)
+
+**Context.** The backfill now includes `month_end` rows at every calendar-month end between consecutive SAKE releases (B1). Each row stores `days_since_release` (as_of minus `sake_released`, in days) so the backtest can group by offset and show how forecast quality degrades as more time passes between a release and the nowcast.
+
+**Decision.** `days_since_release` is an **audit column** only, not a model feature. It is in `AUDIT_COLUMNS` and excluded from `feature_columns()`.
+
+**Why.** At inference time `days_since_release` can only be known after the SAKE release; using it as a feature would leak the exact offset into the model, forcing it to learn a time-decay that may not generalise. The evaluation already groups by bucket (0–30, 31–60, 61–90, 91+ days) to report how quality changes with offset, which is the monitoring purpose.
+
+## D16 · Hierarchical reconciliation (B3 / MS3 scope)
+
+**Decision.** Not yet. The 45 series are forecast independently. SAKE publishes rates, not counts, so the standard reconciliation constraint (sub-group counts sum to the total) cannot be applied directly. A rate-level reconciliation requires either count proxies or a specialised method (e.g., MinT on rates). Planned for MS4 if the independent forecasts show large cross-segment inconsistencies.
+
+## D17 · Hyperparameter optimisation (E2 / MS3 scope)
+
+**Decision.** Not yet. The MS3 model uses a small, fixed LightGBM configuration (small trees, modest learning rate) chosen to be safe on the available training data (~60 quarters × 45 segments ≈ 2 700 rows). Full hyperparameter search with walk-forward cross-validation is planned for MS4 once the data volume grows and a stable evaluation loop is in place.
+
+## D18 · Confidence intervals / prediction bands (E3 / MS3 scope)
+
+**Decision.** Not yet. Point forecasts only in MS3. The plan for MS4 is quantile regression with LightGBM (or bootstrapped residuals) to produce 80 % prediction intervals, shown in the Streamlit UI alongside the point forecast.
+
+## D19 · SAKE historical coverage before 2010 (B4)
+
+**Context.** Reviewer B4 asked whether SAKE has quarterly values before 2010 for the national total and gender/nationality series and whether they are comparable.
+
+**Finding.** The BFS SAKE CSV (`ts-x-03.03.01.03a`) contains quarterly values back to 2003Q1 for the national total and gender/nationality series, but only annually before 2010 for most age-group breakdowns. The full 3-way breakdown (gender × nationality × age group) is only consistent from 2010Q1 onwards. Additionally, SAKE underwent a methodological revision in 2010 (new weighting scheme, revised sampling), making pre-2010 values not directly comparable to the post-2010 series. The exploration notebook (section 3) confirms that 2010Q1 is the earliest quarter with a complete, consistent set of all 45 segments.
+
+**Decision.** Keep the scope at 2010Q1 as set in D7. Extending back to 2003 for the national total and gender/nationality-only series is non-trivial and would create an unbalanced panel; the gain is at most 7 extra training quarters (2003–2009) for fewer than 5 of the 45 series. Not worth the complexity.
 
