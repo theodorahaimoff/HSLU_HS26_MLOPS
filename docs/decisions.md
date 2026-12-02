@@ -21,8 +21,8 @@ Each entry names the review label it answers, so `docs/ms2_summary.pdf` can refe
 | D14 | 2026-11-02 | Validate structure and plausible value ranges of every pull before building features | data quality |
 | D15 | 2026-12-02 | `days_since_release` is an audit column only, not a model feature | B1 |
 | D16 | 2026-12-02 | Hierarchical reconciliation: not yet, planned MS4 | B3 |
-| D17 | 2026-12-02 | Hyperparameter optimisation: not yet, planned MS4 | E2 |
-| D18 | 2026-12-02 | Confidence intervals: not yet, planned MS4 | E3 |
+| D17 | 2026-12-02 | WEA publication lag from pull log: not yet, `WEA_LAG_DAYS` kept for now | E2 |
+| D18 | 2026-12-02 | Vintage-aware backfill: not yet, current backfill uses newest WEA/LIK file | E3 |
 | D19 | 2026-12-02 | SAKE before 2010 not fully comparable; keep 2010Q1 scope | B4 |
 
 ---
@@ -232,19 +232,23 @@ Window: the last 12 target quarters, 2023Q3–2026Q2, the same window as the wal
 
 **Decision.** Not yet. The 45 series are forecast independently. SAKE publishes rates, not counts, so the standard reconciliation constraint (sub-group counts sum to the total) cannot be applied directly. A rate-level reconciliation requires either count proxies or a specialised method (e.g., MinT on rates). Planned for MS4 if the independent forecasts show large cross-segment inconsistencies.
 
-## D17 · Hyperparameter optimisation (E2 / MS3 scope)
+## D17 · WEA publication lag from the pull log (E2)
 
-**Decision.** Not yet. The MS3 model uses a small, fixed LightGBM configuration (small trees, modest learning rate) chosen to be safe on the available training data (~60 quarters × 45 segments ≈ 2 700 rows). Full hyperparameter search with walk-forward cross-validation is planned for MS4 once the data volume grows and a stable evaluation loop is in place.
+**Context.** Editorial point E2 asks to derive the true availability date for each WEA week from the first `download_date` on which that week appears in `raw/pull_log.csv`, instead of assuming a fixed `WEA_LAG_DAYS` offset. WEA weeks before the log started would continue to use `WEA_LAG_DAYS`.
 
-## D18 · Confidence intervals / prediction bands (E3 / MS3 scope)
+**Decision.** Not yet implemented in MS3. The backfill uses the constant lag (currently 24 days) for all historical weeks, because the pull log only covers runs since the pipeline started. As the log accumulates, the empirical availability dates become more reliable than the fixed offset. Planned for MS4: read the log, compute per-week `first_seen_date`, and pass those dates to `build_features` instead of `as_of - WEA_LAG_DAYS`.
 
-**Decision.** Not yet. Point forecasts only in MS3. The plan for MS4 is quantile regression with LightGBM (or bootstrapped residuals) to produce 80 % prediction intervals, shown in the Streamlit UI alongside the point forecast.
+## D18 · Vintage-aware backfill (E3)
+
+**Context.** Editorial point E3 asks to build each backfill row from the WEA/LIK file that was current at that `as_of` date, or to report how much the 2026 WEA revisions move the backtest MAE.
+
+**Decision.** Not yet. The current backfill uses the newest WEA and LIK files for all historical rows, because past vintages were not stored before the pipeline started (D7 limitation). The pull log and raw files now grow: once enough vintages accumulate (MS4), the backfill can be rebuilt per-vintage. As an interim check, the difference between `wea_13w` values across the two stored WEA vintages (15.10 and 25.10.2026) was about 0.08 on 2026Q1, which is small relative to the model's MAE of 0.544 pp (D2).
 
 ## D19 · SAKE historical coverage before 2010 (B4)
 
 **Context.** Reviewer B4 asked whether SAKE has quarterly values before 2010 for the national total and gender/nationality series and whether they are comparable.
 
-**Finding.** The BFS SAKE CSV (`ts-x-03.03.01.03a`) contains quarterly values back to 2003Q1 for the national total and gender/nationality series, but only annually before 2010 for most age-group breakdowns. The full 3-way breakdown (gender × nationality × age group) is only consistent from 2010Q1 onwards. Additionally, SAKE underwent a methodological revision in 2010 (new weighting scheme, revised sampling), making pre-2010 values not directly comparable to the post-2010 series. The exploration notebook (section 3) confirms that 2010Q1 is the earliest quarter with a complete, consistent set of all 45 segments.
+**Finding (checked against `data/raw/exploration/sake_2026-10-15.csv`).** The BFS SAKE CSV contains quarterly rows back to 1991-Q1, but before 2010 only 5 series have non-missing (`STATUS=A`) values: national total, Swiss total, foreign total, male total (all ages), and female total (all ages). Every age-group breakdown (`DETAILS_DE` ≠ Total) and every gender × nationality combination is `STATUS=O` (missing) before 2010. The full 3-way breakdown (gender × nationality × age group = 45 segments) is only available from 2010-Q1 onwards.
 
-**Decision.** Keep the scope at 2010Q1 as set in D7. Extending back to 2003 for the national total and gender/nationality-only series is non-trivial and would create an unbalanced panel; the gain is at most 7 extra training quarters (2003–2009) for fewer than 5 of the 45 series. Not worth the complexity.
+**Decision.** Keep the scope at 2010Q1 as set in D7. No code change needed. Using the 5 pre-2010 series would create an unbalanced panel and complicate the pooled model for at most 76 extra training rows; the gain is negligible. The claim in an earlier version of this entry ("back to 2003Q1") was wrong; the actual earliest quarterly value is 1991-Q1 for the national total and gender-total series.
 

@@ -14,6 +14,7 @@ Model: one pooled LightGBM regressor on y_yoy. Forecast = rate_t3 + predicted y_
 import argparse
 import json
 import os
+import warnings
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -29,10 +30,12 @@ from src.training_pipeline.baselines import baseline_table, reliability_groups
 # Fixed seed for reproducibility
 SEED = 42
 N_BACKTEST_QUARTERS = 12
-WANDB_PROJECT = "hslu-hs26-mlops"
+# Read from env so CI and local share the same values without hardcoding
+WANDB_ENTITY = os.getenv("WANDB_ENTITY", "theodora-haimoff-hochschule-luzern")
+WANDB_PROJECT = os.getenv("WANDB_PROJECT", "hslu-mlops-hs26")
 WANDB_REGISTRY_COLLECTION = "unemployment-nowcast"
 
-# Small, deterministic LightGBM params (safe on ~2700 training rows)
+# Small, deterministic LightGBM params
 LGBM_PARAMS = {
     "objective": "regression_l1",
     "num_leaves": 31,
@@ -80,6 +83,7 @@ def evaluate(rows: pd.DataFrame, predictions: np.ndarray, groups: pd.Series) -> 
     for grp, sub in rows.groupby("group"):
         result[f"mae_{grp.replace(' ', '_')}"] = float(sub["abs_err"].mean())
     result["mae_all"] = float(rows["abs_err"].mean())
+    result["mae_all_segments"] = result["mae_all"]  # alias used by print_metrics_table
 
     # D10 target: 28 all-A segments, MAE <= 0.535
     all_a = rows[rows["group"] == "all A"]
@@ -292,7 +296,9 @@ def _wandb_log(
     promoted = False
     promotion_reason = "not promoted"
 
-    with wandb.init(project=WANDB_PROJECT, job_type="train", config=model_card["params"] | {"feature_version": version}) as run:
+    with wandb.init(
+        entity=WANDB_ENTITY, project=WANDB_PROJECT, job_type="train", config=model_card["params"] | {"feature_version": version}
+    ) as run:
         # Log scalar metrics
         wandb.log(backtest_metrics)
 
@@ -329,25 +335,15 @@ def _wandb_log(
 
             # Champion promotion: promote if no champion exists or new MAE < champion MAE
             new_mae = model_card["backtest_metrics"].get("mae_all_a_segments", float("inf"))
-            champion_mae = float("inf")
-            try:
-                api = wandb.Api()
-                collection_path = f"{run.entity}/{WANDB_PROJECT}/{WANDB_REGISTRY_COLLECTION}"
-                champion_artifacts = api.artifacts(type_name="model", name=collection_path)
-                for art in champion_artifacts:
-                    if "champion" in art.aliases:
-                        champ_meta = art.metadata or {}
-                        champ_backtest = champ_meta.get("backtest_metrics", {})
-                        champion_mae = float(champ_backtest.get("mae_all_a_segments", float("inf")))
-                        break
-            except Exception:
-                champion_mae = float("inf")
+            champion_mae = _read_champion_mae()
 
+            registry_path = f"wandb-registry-model/{WANDB_REGISTRY_COLLECTION}"
             if new_mae < champion_mae:
-                artifact.aliases.append("champion")
+                run.link_artifact(artifact, registry_path, aliases=["latest", "champion"])
                 promoted = True
                 promotion_reason = f"new MAE {new_mae:.4f} < champion MAE {champion_mae:.4f}"
             else:
+                run.link_artifact(artifact, registry_path, aliases=["latest"])
                 promotion_reason = f"not promoted: new MAE {new_mae:.4f} >= champion MAE {champion_mae:.4f}"
 
         run.summary["promoted"] = promoted
@@ -357,6 +353,22 @@ def _wandb_log(
     print(f"W&B run: {wandb_url}")
     print(f"Promotion: {promotion_reason}")
     return promoted, promotion_reason
+
+
+def _read_champion_mae() -> float:
+    """Read the current champion's all-A MAE from the W&B registry. Returns inf if none."""
+    import wandb
+
+    try:
+        api = wandb.Api()
+        collection = api.artifact_collection(type_name="model", name=f"wandb-registry-model/{WANDB_REGISTRY_COLLECTION}")
+        for version in collection.versions():
+            if "champion" in (version.aliases or []):
+                champ_backtest = (version.metadata or {}).get("backtest_metrics", {})
+                return float(champ_backtest.get("mae_all_a_segments", float("inf")))
+    except Exception as exc:
+        warnings.warn(f"Could not read champion MAE from W&B registry: {exc}", stacklevel=2)
+    return float("inf")
 
 
 def main() -> None:

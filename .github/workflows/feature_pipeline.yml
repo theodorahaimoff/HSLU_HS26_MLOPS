@@ -50,6 +50,14 @@ jobs:
           GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
         run: uv run python -m src.feature_pipeline.run
 
+      # E1: run drift monitor after every feature pipeline run (non-blocking)
+      - name: Run drift monitor
+        if: success()
+        continue-on-error: true
+        env:
+          GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
+        run: uv run python -m src.training_pipeline.monitor
+
       # E5: open a GitHub issue when the pipeline fails so the team is notified
       - name: Open issue on failure
         if: failure()
