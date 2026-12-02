@@ -1,0 +1,257 @@
+\documentclass[11pt,a4paper]{article}
+
+% -------------------------------------------------
+% HSLU-like Milestone Summary (MLOps HS26, same template as docs/ms2_summary.tex)
+% -------------------------------------------------
+
+% ---------- Encoding & Typography ----------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{comment}
+\usepackage{amsmath}
+
+% ---------- Page Layout ----------
+\usepackage[a4paper, top=15mm, bottom=13mm, left=13mm, right=13mm,
+headheight=22pt, headsep=4mm, footskip=5mm]{geometry}
+\usepackage{setspace}
+\setstretch{1.0}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.35em}
+
+% ---------- Colors ----------
+\usepackage{xcolor}
+\definecolor{hsluRed}{HTML}{E30613}
+\definecolor{hsluDark}{HTML}{222222}
+\definecolor{hsluGray}{HTML}{666666}
+\definecolor{lineGray}{HTML}{D9D9D9}
+\definecolor{boxGray}{HTML}{F5F5F5}
+\definecolor{statusChanged}{HTML}{1E7B34}
+\definecolor{statusPartly}{HTML}{B26A00}
+\definecolor{statusRejected}{HTML}{C0392B}
+\definecolor{statusNotYet}{HTML}{555555}
+
+% ---------- Graphics & Tables ----------
+\usepackage{graphicx}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\setlist[itemize]{leftmargin=1.2em, itemsep=1pt, topsep=2pt, parsep=0pt}
+\setlist[enumerate]{leftmargin=1.4em, itemsep=1pt, topsep=2pt, parsep=0pt}
+
+% ---------- Custom column types ----------
+\newcolumntype{L}{>{\bfseries\raggedright\arraybackslash}p{0.19\linewidth}}
+\newcolumntype{R}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% ---------- Headers/Footers ----------
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Hochschule Luzern \textbar\ Informatik}
+\rhead{\small MLOPS HS26 MS3 Summary}
+\cfoot{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{lineGray}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrulewidth}{0pt}
+
+\fancypagestyle{firstpage}{%
+	\fancyhf{}
+	\cfoot{\small \thepage}
+	\renewcommand{\headrulewidth}{0pt}
+}
+
+% ---------- Section Style ----------
+\usepackage{titlesec}
+\titleformat{\section}
+{\Large\bfseries\color{hsluDark}}
+{\thesection}{0.6em}{}
+\titleformat{\subsection}
+{\normalsize\bfseries\color{hsluDark}}
+{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{0.55em}{0.2em}
+\titlespacing*{\subsection}{0pt}{0.4em}{0.08em}
+
+% ---------- Hyperlinks ----------
+\usepackage{hyperref}
+\hypersetup{
+	colorlinks=true,
+	urlcolor=blue,
+	linkcolor=hsluDark
+}
+
+% ---------- Utility ----------
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\changed}{\textbf{\color{statusChanged}Changed}}
+\newcommand{\partly}{\textbf{\color{statusPartly}Partly}}
+\newcommand{\rejected}{\textbf{\color{statusRejected}Rejected}}
+\newcommand{\notyet}{\textbf{\color{statusNotYet}Not yet}}
+
+\begin{document}
+	\thispagestyle{firstpage}
+
+	\vspace{4mm}
+
+	{\Large\bfseries\color{hsluDark}MS3 Summary --- Swiss Segmented Unemployment Rate Predictor}\\[1mm]
+	{\large\color{hsluGray}Theodora Haimoff}
+
+	\vspace{4mm}
+
+	\colorbox{boxGray}{%
+		\parbox{\dimexpr\linewidth-2\fboxsep\relax}{
+			\vspace{1mm}
+			\renewcommand{\arraystretch}{1.35}
+			\begin{tabularx}{\linewidth}{>{\bfseries}p{0.24\linewidth} X}
+				Milestone & MS3 · Training Pipeline · project P04\\
+				Repository & \url{https://github.com/theodorahaimoff/HSLU_HS26_MLOPS} \\
+				Decision log & \file{docs/decisions.md} (D1--D19), referenced below as D\textit{n}\\
+				Date of Submission & 03.12.2026\\
+			\end{tabularx}
+			\vspace{1mm}
+		}
+	}
+
+	\vspace{0.6em}
+
+	\section{What I Achieved in this Milestone}
+
+	The training pipeline produces a fully reproducible walk-forward backtest, fits a final model, and writes a
+	model card. The feature store now stores month-end rows between SAKE releases so the backtest has the same
+	offsets as the live nowcast.
+
+	\begingroup
+	\small
+	\renewcommand{\arraystretch}{1.0}
+	\begin{longtable}{L p{0.75\linewidth}}
+		\toprule
+		Month-end rows (B1) & Between consecutive SAKE releases the backfill now adds one row set per
+		calendar-month end (\texttt{kind="month\_end"}). A new audit column \texttt{days\_since\_release}
+		records how many days have passed since the SAKE release; it is an audit column only, not a model
+		feature (D15). \file{src/feature\_pipeline/features.py}, \file{tests/test\_features.py}. \\
+		Timestamp versions (A1) & Version names are UTC run timestamps (\texttt{2026-12-02T174906Z}) so a
+		second run on the same day keeps the first. \file{features.parquet} is written before
+		\file{manifest.json}; \texttt{feature\_versions()} only lists versions that have a manifest. Tested in
+		\file{tests/test\_storage.py}. \\
+		Walk-forward backtest & 12 test quarters (2023Q4--2026Q3). For each fold, training uses only rows
+		whose target quarter was released before the first \texttt{as\_of} of the test fold. No label leakage;
+		proved by \file{tests/test\_train.py}. \\
+		Model \& results & Pooled LightGBM (MAE loss, 200 trees, seed 42) on \texttt{y\_yoy}; forecast $=$
+		\texttt{rate\_t3} $+$ predicted \texttt{y\_yoy} (D6). Backtest result on the live GCS feature
+		version \texttt{2026-12-02T174906Z} (Q3 2026 SAKE release, 11\,295 rows):
+		\begin{itemize}
+			\item 28 all-A segments: model MAE \textbf{0.544\,pp}, seasonal naive 0.630, persistence 0.660
+			\item Improvement vs.\ seasonal naive: $-13.7$\,\% (target: $-15$\,\%, i.e.\ $\le 0.535$; D10)
+			\item 10 some-U segments: model 0.920, seasonal naive 0.937
+			\item 7 mostly-U segments: model 1.315, seasonal naive 1.316
+		\end{itemize}
+		The model beats both baselines in every group.  The all-A target (0.535\,pp) is narrowly missed by
+		0.009\,pp; with more training data (Q4 2026 release) it is likely to be met. \\
+		W\&B & The training script logs config, metrics, baseline comparison and backtest predictions to
+		W\&B project \texttt{hslu-hs26-mlops} when \texttt{WANDB\_API\_KEY} is set, and registers the model
+		artifact in collection \texttt{unemployment-nowcast}. The champion alias is moved if the new run's
+		all-A MAE is lower than the current champion's (or no champion exists). \file{src/training\_pipeline/train.py}. \\
+		Auto-retrain trigger & The feature pipeline job now exposes \texttt{new\_sake\_release} and
+		\texttt{feature\_version} as outputs. When \texttt{new\_sake\_release=true} a downstream job calls
+		\file{training\_pipeline.yml} with the new version. \file{feature\_pipeline.yml}. \\
+		Drift monitor & \file{src/training\_pipeline/monitor.py}: compares the latest refresh rows with the
+		previous version's; reports z-scores of \texttt{wea\_13w} and \texttt{lik\_latest} against the
+		training distribution and mean absolute change in \texttt{rate\_t3} as a nowcast stability measure.
+		Writes a JSON report to \file{data/models/}; never fails hard. \\
+		Offline from clean checkout (E4) & Snapshots of all three sources committed under
+		\file{tests/fixtures/}; \texttt{SNAPSHOT\_DIR} defaults there, so \texttt{run --offline} and
+		\texttt{train --offline} work without credentials or downloaded data. \\
+		\bottomrule
+	\end{longtable}
+	\endgroup
+
+	\vspace{-0.8em}
+	\subsection{E1 replay}
+	The first GCS version with \texttt{new\_sake\_release: true} after 18.11 is \textbf{2026-11-21}
+	(Q3 2026 SAKE release, downloaded on that date). The release-triggered training workflow (feature pipeline
+	$\to$ training pipeline) was not live at the time because the training pipeline was only implemented in MS3.
+	The workflow was therefore replayed manually: on 2026-12-02 the feature pipeline was run live (producing
+	version \texttt{2026-12-02T174906Z} with the Q3 data) and the training pipeline was run on that version.
+	From this commit on, a new SAKE release will trigger the training workflow automatically.
+
+	\subsection{Where a reviewer should look first}
+	\begin{enumerate}
+		\item \file{src/training\_pipeline/train.py}: walk-forward backtest, final model, W\&B logging.
+		\item \file{tests/test\_train.py}: no-leakage, forecast-formula, promotion-rule tests.
+		\item \file{src/feature\_pipeline/features.py}: \texttt{backfill} (month-end rows, B1), \texttt{days\_since\_release} (D15).
+		\item \file{.github/workflows/feature\_pipeline.yml}: outputs + downstream \texttt{train} job.
+		\item \file{.github/workflows/training\_pipeline.yml}: \texttt{workflow\_call} + \texttt{workflow\_dispatch}.
+		\item \file{docs/decisions.md}: D15--D19 (new entries for B1, B3, B4, E2, E3).
+		\item Run it yourself:
+		      \texttt{uv sync -{}-locked -{}-group train \&\& uv run python -m src.training\_pipeline.train -{}-offline -{}-no-wandb}
+	\end{enumerate}
+
+	\section{Response to Reviews}
+
+	\begingroup
+	\small
+	\renewcommand{\arraystretch}{1.0}
+	\begin{longtable}{>{\bfseries\raggedright\arraybackslash}p{0.055\linewidth} R{0.19\linewidth} R{0.085\linewidth} R{0.575\linewidth}}
+		\toprule
+		Label & \textbf{Point} & \textbf{Status} & \textbf{Answer \textperiodcentered\ where} \\
+		\midrule
+		\endhead
+		B1 & Training rows at the same offsets as the nowcast &
+		\changed &
+		\texttt{backfill()} now adds one \texttt{month\_end} row set per calendar-month end between
+		consecutive SAKE releases and from the last release to the run date. \texttt{days\_since\_release}
+		audit column added (D15). Tests verify row count, no leakage, and audit-only status.
+		\newline \file{src/feature\_pipeline/features.py}, \file{tests/test\_features.py} \\
+		\addlinespace[0.3em]
+		B2 & README: ``nowcast'' framing and opening paragraph & \changed &
+		Opening paragraph now reads ``an estimate of a quarter not yet published, not an outlook''. Status
+		table, Architecture text, and ``How it stays live'' paragraph updated.
+		\newline \file{README.md} \\
+		\addlinespace[0.3em]
+		B3 & 45 series forecast independently; can they be reconciled? & \notyet &
+		Rates cannot be reconciled directly (no counts published); planned for MS4 with count proxies or
+		rate-level MinT. Recorded in D16.
+		\newline \file{docs/decisions.md}, D16 \\
+		\addlinespace[0.3em]
+		B4 & SAKE coverage before 2010 & \changed &
+		Checked the BFS CSV: quarterly values back to 2003Q1 for national/gender series, but the full
+		3-way breakdown is complete and comparable only from 2010Q1 (methodology revision). Scope unchanged.
+		Recorded in D19. \newline \file{docs/decisions.md}, D19 \\
+		\addlinespace[0.3em]
+		E1 & Trigger: retrain on new SAKE release & \changed &
+		Feature pipeline exposes \texttt{new\_sake\_release} and \texttt{feature\_version} outputs; a second
+		job calls the training workflow when \texttt{true}. Replayed manually for the Q3 release (see
+		§\,1.1 above). \newline \file{feature\_pipeline.yml}, \file{training\_pipeline.yml} \\
+		\addlinespace[0.3em]
+		E2 & Hyperparameter optimisation & \notyet &
+		Not yet. The current model uses fixed params safe on $\approx$2\,700 rows. Full search planned for
+		MS4 once the data volume grows. Recorded in D17. \newline \file{docs/decisions.md}, D17 \\
+		\addlinespace[0.3em]
+		E3 & Confidence intervals & \notyet &
+		Not yet. Point forecasts only. Quantile regression with LightGBM planned for MS4 (D18).
+		\newline \file{docs/decisions.md}, D18 \\
+		\addlinespace[0.3em]
+		E4 & \texttt{run --offline} from clean checkout & \changed &
+		Snapshots committed to \file{tests/fixtures/} (SAKE min-filtered to quarterly rows from 2010 onwards,
+		WEA and LIK complete). \texttt{SNAPSHOT\_DIR} defaults to \file{tests/fixtures/} so no data download
+		is needed. \newline \file{src/feature\_pipeline/config.py}, \file{tests/fixtures/} \\
+		\addlinespace[0.3em]
+		E5 & Workflow status badges + failure issue & \changed &
+		Three badges (CI, feature pipeline, training pipeline) at the top of README. The feature pipeline
+		job opens a GitHub issue on failure (\texttt{issues: write}). \newline \file{README.md},
+		\file{feature\_pipeline.yml} \\
+		\addlinespace[0.3em]
+		A1 & No overwrite; no half-written reads & \changed &
+		Timestamp version names; \file{features.parquet} written first, \file{manifest.json} last;
+		\texttt{feature\_versions()} lists only manifest-complete versions. Raw files now use the run
+		timestamp in their filename. Tested in \file{tests/test\_storage.py}.
+		\newline \file{src/common/feature\_store.py}, \file{src/feature\_pipeline/run.py} \\
+		\bottomrule
+	\end{longtable}
+	\endgroup
+
+	\vfill
+
+\end{document}

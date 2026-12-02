@@ -1,0 +1,54 @@
+name: Training pipeline
+
+# Triggered automatically by the feature pipeline when a new SAKE release is detected,
+# or manually via "Run workflow" with an optional feature_version input.
+
+on:
+  workflow_call:
+    inputs:
+      feature_version:
+        description: "Feature version to train on (empty = latest)"
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      feature_version:
+        description: "Feature version to train on (empty = latest)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.2.0
+        with:
+          enable-cache: true
+
+      - name: Install from uv.lock (feature pipeline + train group)
+        run: uv sync --locked --group train
+
+      - name: Unit tests (all, including training pipeline)
+        run: uv run pytest -q
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.GCP_KEY_JSON }}
+
+      - name: Run training pipeline
+        env:
+          GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
+          WANDB_API_KEY: ${{ secrets.WANDB_API_KEY }}
+        run: |
+          if [ -n "${{ inputs.feature_version }}" ]; then
+            uv run python -m src.training_pipeline.train --feature-version "${{ inputs.feature_version }}"
+          else
+            uv run python -m src.training_pipeline.train
+          fi

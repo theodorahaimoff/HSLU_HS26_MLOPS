@@ -1,0 +1,593 @@
+{
+  "accrual_periodicity":"http:\/\/publications.europa.eu\/resource\/authority\/frequency\/QUARTERLY",
+  "author":{
+    "fr":"Office fédéral de la statistique",
+    "it":"Ufficio federale di statistica",
+    "en":"Federal Statistical Office",
+    "de":"Bundesamt für Statistik"
+  },
+  "author_email":null,
+  "conforms_to":[
+
+  ],
+  "contact_points":[
+    {
+      "email":"auskunftsdienst@bfs.admin.ch",
+      "name":"info@bfs.admin.ch"
+    }
+  ],
+  "creator_user_id":"af084126-f711-4016-a585-70354e997796",
+  "description":{
+    "de":"Dieses Dataset präsentiert die Monatszahlen, Quartalszahlen und jährlichen Zahlen der Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen, seit 1991. Die Beschreibungen der Variablen in der CSV-Datei sind im Anhang verfügbar.",
+    "fr":"Ce dataset présente les chiffres mensuels, trimestriels et annuels du taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âge, depuis 1991. Les descriptions des variables du fichier CSV sont disponibles dans l’annexe.",
+    "en":"",
+    "it":""
+  },
+  "display_name":{
+    "fr":"Taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âges. Moyennes mensuelles, trimestrielles et annuelles",
+    "de":"Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen. Durchschnittliche Monats-, Quartals- und Jahreswerte",
+    "en":"",
+    "it":""
+  },
+  "documentation":[
+
+  ],
+  "id":"40f1b71e-aafe-4c8a-88cb-5316e37aec3f",
+  "identifier":"36710306@bundesamt-fur-statistik-bfs",
+  "isopen":false,
+  "issued":"2026-08-18T06:30:00+00:00",
+  "keywords":{
+    "en":[
+      "gender",
+      "man",
+      "woman",
+      "work-and-income"
+    ],
+    "de":[
+      "frau",
+      "mann",
+      "arbeit-und-erwerb",
+      "geschlecht"
+    ],
+    "fr":[
+      "genre",
+      "homme",
+      "femme",
+      "travail-et-remuneration"
+    ],
+    "it":[
+      "lavoro-e-reddito",
+      "genere",
+      "donna",
+      "uomo"
+    ]
+  },
+  "language":[
+    "de",
+    "fr"
+  ],
+  "license_id":null,
+  "license_title":null,
+  "maintainer":"auskunftsdienst@bfs.admin.ch",
+  "maintainer_email":null,
+  "metadata_created":"2026-08-18T12:02:11.317649",
+  "metadata_modified":"2026-10-15T10:12:10.173748",
+  "name":"erwerbslosenquote-gemass-ilo-nach-geschlecht-nationalitat-und-altersgruppen-durchschnittliche-m",
+  "num_resources":4,
+  "num_tags":17,
+  "organization":{
+    "approval_status":"approved",
+    "created":"2015-11-30T11:50:01.742198",
+    "description":{
+      "fr":"L'OFS est le centre de compétence de la statistique publique suisse. Il produit des informations statistiques sur la population, l'économie, la société, la formation et la recherche, le territoire et l'environnement. Ces informations servent à la formation de l’opinion publique. Elles sont un outil de planification et de gouvernance dans tous les domaines de l’action politique et contribuent au bon fonctionnement de notre État moderne et démocratique.",
+      "de":"Das BFS ist das nationale Kompetenzzentrum der öffentlichen Statistik der Schweiz. Es produziert und publiziert statistische Informationen über den Stand und die Entwicklung von Bevölkerung, Wirtschaft, Gesellschaft, Bildung, Forschung, Raum und Umwelt. Diese Informationen dienen der Meinungsbildung in der Bevölkerung sowie der Planung und Steuerung von zentralen Politikbereichen. Sie leisten einen wichtigen Beitrag für einen modernen, demokratischen Staat.",
+      "en":"The FSO is Switzerland's national competence centre for official statistics. It produces and publishes statistical information on the status and development of the population, economy, society, education, research, territory and the environment. This information is used for opinion building among the population and for the planning and management of key policy areas. They make an important contribution to a modern, democratic state.",
+      "it":"L’UST è il centro di competenza nazionale per la statistica pubblica della Svizzera. Produce e pubblica informazioni statistiche sullo stato e sull'evoluzione della popolazione, dell'economia, della società, della formazione, della ricerca, del territorio e dell'ambiente. Queste informazioni servono alla formazione dell'opinione pubblica nonché alla pianificazione e alla gestione in ambiti politici di centrale importanza. Forniscono un importante contributo per uno Stato moderno e democratico."
+    },
+    "display_name":{
+      "de":"Bundesamt für Statistik BFS",
+      "en":"Federal Statistical Office FSO",
+      "fr":"Office fédéral de la statistique OFS",
+      "it":"Ufficio federale di statistica UST"
+    },
+    "id":"4309c328-c618-4077-bcdc-378a21ee1b46",
+    "image_display_url":"https:\/\/ckan.opendata.swiss\/uploads\/group\/BFS_08_web.jpg",
+    "image_url":"https:\/\/ckan.opendata.swiss\/uploads\/group\/BFS_08_web.jpg",
+    "is_organization":true,
+    "name":"bundesamt-fur-statistik-bfs",
+    "num_followers":0,
+    "package_count":3382,
+    "political_level":"confederation",
+    "state":"active",
+    "title":{
+      "de":"Bundesamt für Statistik BFS",
+      "en":"Federal Statistical Office FSO",
+      "fr":"Office fédéral de la statistique OFS",
+      "it":"Ufficio federale di statistica UST"
+    },
+    "type":"organization",
+    "url":"https:\/\/www.bfs.admin.ch",
+    "tags":[
+
+    ],
+    "groups":[
+
+    ]
+  },
+  "owner_org":"4309c328-c618-4077-bcdc-378a21ee1b46",
+  "private":false,
+  "publisher":{
+    "url":"https:\/\/www.bfs.admin.ch\/",
+    "name":{
+      "fr":"Office fédéral de la statistique",
+      "it":"Ufficio federale di statistica",
+      "en":"Federal Statistical Office",
+      "de":"Bundesamt für Statistik"
+    }
+  },
+  "qualified_relations":[
+
+  ],
+  "relations":[
+    {
+      "label":{
+        "de":"legal_basis",
+        "en":"legal_basis",
+        "fr":"legal_basis",
+        "it":"legal_basis"
+      },
+      "url":"https:\/\/www.admin.ch\/opc\/de\/classified-compilation\/19920252\/index.html"
+    }
+  ],
+  "see_alsos":[
+
+  ],
+  "spatial":"Schweiz",
+  "state":"active",
+  "temporals":[
+    {
+      "end_date":"2026-12-31T23:59:59.999999",
+      "start_date":"1991-01-01T00:00:00"
+    }
+  ],
+  "title":{
+    "fr":"Taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âges. Moyennes mensuelles, trimestrielles et annuelles",
+    "de":"Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen. Durchschnittliche Monats-, Quartals- und Jahreswerte",
+    "en":"",
+    "it":""
+  },
+  "title_for_slug":"erwerbslosenquote-gemass-ilo-nach-geschlecht-nationalitat-und-altersgruppen-durchschnittliche-m",
+  "type":"dataset",
+  "url":"https:\/\/www.bfs.admin.ch\/asset\/de\/ts-x-03.03.01.03a",
+  "version":null,
+  "extras":[
+    {
+      "key":"guid",
+      "value":"36710306@bundesamt-fur-statistik-bfs"
+    },
+    {
+      "key":"uri",
+      "value":"http:\/\/liip-prod-ckan-svc:80\/perma\/36710306@bundesamt-fur-statistik-bfs"
+    },
+    {
+      "key":"harvest_object_id",
+      "value":"b6419f69-27e5-4764-9007-cf76fb782495"
+    },
+    {
+      "key":"harvest_source_id",
+      "value":"47bf1425-f615-4803-838a-f9b4c79a3cbb"
+    },
+    {
+      "key":"harvest_source_title",
+      "value":"BFS - DCAT Harvester"
+    }
+  ],
+  "groups":[
+    {
+      "description":{
+        "fr":"",
+        "de":"",
+        "en":"",
+        "it":""
+      },
+      "display_name":{
+        "de":"Wirtschaft und Finanzen",
+        "en":"Economy and finance",
+        "fr":"Économie et finances",
+        "it":"Economia e finanze"
+      },
+      "id":"34f50c10-ddd0-4e37-b5c0-49456b39e31a",
+      "image_display_url":"",
+      "name":"econ",
+      "title":{
+        "de":"Wirtschaft und Finanzen",
+        "en":"Economy and finance",
+        "fr":"Économie et finances",
+        "it":"Economia e finanze"
+      }
+    }
+  ],
+  "resources":[
+    {
+      "access_services":[
+
+      ],
+      "byte_size":0,
+      "cache_last_updated":null,
+      "cache_url":null,
+      "created":"2026-08-18T12:02:11.319811",
+      "datastore_active":false,
+      "datastore_contains_all_records_of_source_file":false,
+      "description":{
+        "de":"Dieses Dataset präsentiert die Monatszahlen, Quartalszahlen und jährlichen Zahlen der Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen, seit 1991. Die Beschreibungen der Variablen in der CSV-Datei sind im Anhang verfügbar.",
+        "en":"",
+        "fr":"",
+        "it":""
+      },
+      "display_name":{
+        "de":"Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen. Durchschnittliche Monats-, Quartals- und Jahreswerte",
+        "en":"",
+        "fr":"",
+        "it":""
+      },
+      "documentation":[
+
+      ],
+      "format":"HTML",
+      "hash":"",
+      "id":"898760c6-f251-4e01-b5eb-b0f034c4b721",
+      "identifier":"36710313-de@bundesamt-fur-statistik-bfs",
+      "issued":"2026-08-18T06:30:00+00:00",
+      "language":[
+        "de"
+      ],
+      "last_modified":null,
+      "license":"https:\/\/opendata.swiss\/terms-of-use#terms_by",
+      "media_type":"text\/html",
+      "metadata_modified":"2026-08-18T16:19:43.829174",
+      "mimetype":null,
+      "mimetype_inner":null,
+      "name":{
+        "de":"Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen. Durchschnittliche Monats-, Quartals- und Jahreswerte",
+        "en":"",
+        "fr":"",
+        "it":""
+      },
+      "package_id":"40f1b71e-aafe-4c8a-88cb-5316e37aec3f",
+      "position":0,
+      "resource_type":null,
+      "rights":"https:\/\/opendata.swiss\/terms-of-use#terms_by",
+      "size":null,
+      "state":"active",
+      "temporal_resolution":"",
+      "title":{
+        "de":"Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen. Durchschnittliche Monats-, Quartals- und Jahreswerte",
+        "en":"",
+        "fr":"",
+        "it":""
+      },
+      "uri":"",
+      "url":"https:\/\/www.bfs.admin.ch\/asset\/de\/ts-x-03.03.01.03a",
+      "url_type":null
+    },
+    {
+      "access_services":[
+
+      ],
+      "byte_size":0,
+      "cache_last_updated":null,
+      "cache_url":null,
+      "created":"2026-08-18T12:02:11.319812",
+      "datastore_active":false,
+      "datastore_contains_all_records_of_source_file":false,
+      "description":{
+        "fr":"Ce dataset présente les chiffres mensuels, trimestriels et annuels du taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âge, depuis 1991. Les descriptions des variables du fichier CSV sont disponibles dans l’annexe.",
+        "de":"Dieses Dataset präsentiert die Monatszahlen, Quartalszahlen und jährlichen Zahlen der Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen, seit 1991. Die Beschreibungen der Variablen in der CSV-Datei sind im Anhang verfügbar.",
+        "en":"",
+        "it":""
+      },
+      "display_name":{
+        "fr":"Taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âges. Moyennes mensuelles, trimestrielles et annuelles",
+        "de":"Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen. Durchschnittliche Monats-, Quartals- und Jahreswerte",
+        "en":"",
+        "it":""
+      },
+      "documentation":[
+
+      ],
+      "download_url":"https:\/\/dam-api.bfs.admin.ch\/hub\/api\/dam\/assets\/36710313\/appendix",
+      "format":"ODS",
+      "hash":"",
+      "id":"172be66d-fe33-4d96-9163-e757b74be14a",
+      "identifier":"36710313-appendix@bundesamt-fur-statistik-bfs",
+      "issued":"2026-08-18T06:30:00+00:00",
+      "language":[
+        "de",
+        "fr"
+      ],
+      "last_modified":null,
+      "license":"https:\/\/opendata.swiss\/terms-of-use#terms_by",
+      "media_type":"application\/vnd.oasis.opendocument.spreadsheet",
+      "metadata_modified":"2026-10-15T10:12:10.186071",
+      "mimetype":null,
+      "mimetype_inner":null,
+      "modified":"2026-07-29T11:04:02.505000+00:00",
+      "name":{
+        "fr":"Taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âges. Moyennes mensuelles, trimestrielles et annuelles",
+        "de":"Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen. Durchschnittliche Monats-, Quartals- und Jahreswerte",
+        "en":"",
+        "it":""
+      },
+      "package_id":"40f1b71e-aafe-4c8a-88cb-5316e37aec3f",
+      "position":1,
+      "resource_type":null,
+      "rights":"https:\/\/opendata.swiss\/terms-of-use#terms_by",
+      "size":null,
+      "state":"active",
+      "temporal_resolution":"",
+      "title":{
+        "fr":"Taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âges. Moyennes mensuelles, trimestrielles et annuelles",
+        "de":"Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen. Durchschnittliche Monats-, Quartals- und Jahreswerte",
+        "en":"",
+        "it":""
+      },
+      "uri":"",
+      "url":"https:\/\/dam-api.bfs.admin.ch\/hub\/api\/dam\/assets\/36710313\/appendix",
+      "url_type":null
+    },
+    {
+      "access_services":[
+
+      ],
+      "byte_size":0,
+      "cache_last_updated":null,
+      "cache_url":null,
+      "created":"2026-08-18T12:02:11.319807",
+      "datastore_active":false,
+      "datastore_contains_all_records_of_source_file":false,
+      "description":{
+        "de":"Dieses Dataset präsentiert die Monatszahlen, Quartalszahlen und jährlichen Zahlen der Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen, seit 1991. Die Beschreibungen der Variablen in der CSV-Datei sind im Anhang verfügbar.",
+        "fr":"Ce dataset présente les chiffres mensuels, trimestriels et annuels du taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âge, depuis 1991. Les descriptions des variables du fichier CSV sont disponibles dans l’annexe.",
+        "en":"",
+        "it":""
+      },
+      "display_name":{
+        "de":"Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen. Durchschnittliche Monats-, Quartals- und Jahreswerte",
+        "fr":"Taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âges. Moyennes mensuelles, trimestrielles et annuelles",
+        "en":"",
+        "it":""
+      },
+      "documentation":[
+
+      ],
+      "download_url":"https:\/\/dam-api.bfs.admin.ch\/hub\/api\/dam\/assets\/36710313\/master",
+      "format":"CSV",
+      "hash":"8f0b77a38721bfd5468a7573a2e1deb1",
+      "id":"c9b62cc9-84b2-4629-a1be-88b92a4ad00f",
+      "identifier":"36710313-master@bundesamt-fur-statistik-bfs",
+      "issued":"2026-08-18T06:30:00+00:00",
+      "language":[
+        "de",
+        "fr"
+      ],
+      "last_modified":null,
+      "license":"https:\/\/opendata.swiss\/terms-of-use#terms_by",
+      "media_type":"text\/csv",
+      "metadata_modified":"2026-10-15T10:12:10.186153",
+      "mimetype":null,
+      "mimetype_inner":null,
+      "modified":"2026-07-29T11:04:03.692000+00:00",
+      "name":{
+        "de":"Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen. Durchschnittliche Monats-, Quartals- und Jahreswerte",
+        "fr":"Taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âges. Moyennes mensuelles, trimestrielles et annuelles",
+        "en":"",
+        "it":""
+      },
+      "package_id":"40f1b71e-aafe-4c8a-88cb-5316e37aec3f",
+      "position":2,
+      "resource_type":null,
+      "rights":"https:\/\/opendata.swiss\/terms-of-use#terms_by",
+      "size":null,
+      "state":"active",
+      "temporal_resolution":"",
+      "title":{
+        "de":"Erwerbslosenquote gemäss ILO nach Geschlecht, Nationalität und Altersgruppen. Durchschnittliche Monats-, Quartals- und Jahreswerte",
+        "fr":"Taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âges. Moyennes mensuelles, trimestrielles et annuelles",
+        "en":"",
+        "it":""
+      },
+      "uri":"",
+      "url":"https:\/\/dam-api.bfs.admin.ch\/hub\/api\/dam\/assets\/36710313\/master",
+      "url_type":null
+    },
+    {
+      "access_services":[
+
+      ],
+      "byte_size":0,
+      "cache_last_updated":null,
+      "cache_url":null,
+      "created":"2026-08-18T12:02:11.319813",
+      "datastore_active":false,
+      "datastore_contains_all_records_of_source_file":false,
+      "description":{
+        "fr":"Ce dataset présente les chiffres mensuels, trimestriels et annuels du taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âge, depuis 1991. Les descriptions des variables du fichier CSV sont disponibles dans l’annexe.",
+        "en":"",
+        "de":"",
+        "it":""
+      },
+      "display_name":{
+        "fr":"Taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âges. Moyennes mensuelles, trimestrielles et annuelles",
+        "en":"",
+        "de":"",
+        "it":""
+      },
+      "documentation":[
+
+      ],
+      "format":"HTML",
+      "hash":"",
+      "id":"def9c3d6-d31a-4763-a08d-41df56349e02",
+      "identifier":"36710313-fr@bundesamt-fur-statistik-bfs",
+      "issued":"2026-08-18T06:30:00+00:00",
+      "language":[
+        "fr"
+      ],
+      "last_modified":null,
+      "license":"https:\/\/opendata.swiss\/terms-of-use#terms_by",
+      "media_type":"text\/html",
+      "metadata_modified":"2026-08-18T16:19:43.829349",
+      "mimetype":null,
+      "mimetype_inner":null,
+      "name":{
+        "fr":"Taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âges. Moyennes mensuelles, trimestrielles et annuelles",
+        "en":"",
+        "de":"",
+        "it":""
+      },
+      "package_id":"40f1b71e-aafe-4c8a-88cb-5316e37aec3f",
+      "position":3,
+      "resource_type":null,
+      "rights":"https:\/\/opendata.swiss\/terms-of-use#terms_by",
+      "size":null,
+      "state":"active",
+      "temporal_resolution":"",
+      "title":{
+        "fr":"Taux de chômage au sens du BIT selon le sexe, la nationalité et les groupes d'âges. Moyennes mensuelles, trimestrielles et annuelles",
+        "en":"",
+        "de":"",
+        "it":""
+      },
+      "uri":"",
+      "url":"https:\/\/www.bfs.admin.ch\/asset\/fr\/ts-x-03.03.01.03a",
+      "url_type":null
+    }
+  ],
+  "tags":[
+    {
+      "display_name":"arbeit-und-erwerb",
+      "id":"52a446bd-841f-46e0-ac35-b85430074f82",
+      "name":"arbeit-und-erwerb",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"donna",
+      "id":"9d4351d3-0834-400e-8fc4-e52716bac76a",
+      "name":"donna",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"femme",
+      "id":"9842cdfe-34b8-4290-8a7a-0bbd16e3ba91",
+      "name":"femme",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"frau",
+      "id":"684b6b5b-69c6-4296-952f-0aabfede773f",
+      "name":"frau",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"gender",
+      "id":"6b563cab-1912-49da-ac72-eadeae8a25a8",
+      "name":"gender",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"genere",
+      "id":"6e8d7d3c-9842-438f-abe9-e00cab376f5e",
+      "name":"genere",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"genre",
+      "id":"00ad2707-874c-41cd-a7f8-4fab148f54f0",
+      "name":"genre",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"geschlecht",
+      "id":"012e4a27-3fec-4f54-9dae-f5ed425ce918",
+      "name":"geschlecht",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"homme",
+      "id":"6a0f00e5-941d-44b7-bf8c-f5bc21c5d625",
+      "name":"homme",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"lavoro-e-reddito",
+      "id":"62953071-2d93-4922-a8e1-30bc49172f22",
+      "name":"lavoro-e-reddito",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"lavur-e-gudogn",
+      "id":"9ac11532-44ca-4c70-bb20-a25fd7f25f72",
+      "name":"lavur-e-gudogn",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"man",
+      "id":"89ebc2a2-8250-4a62-af64-32a18aacabe5",
+      "name":"man",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"mann",
+      "id":"51522833-abe8-42f0-ab1b-ad5794a0eea9",
+      "name":"mann",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"travail-et-remuneration",
+      "id":"c5152a40-b6d0-458f-8889-47cfe1351ee2",
+      "name":"travail-et-remuneration",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"uomo",
+      "id":"3741f3b7-b22b-4e4b-be59-6c7033d345a3",
+      "name":"uomo",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"woman",
+      "id":"4f70161c-f745-4d8e-a6c2-4205055e9070",
+      "name":"woman",
+      "state":"active",
+      "vocabulary_id":null
+    },
+    {
+      "display_name":"work-and-income",
+      "id":"0e323739-064a-43ce-b18c-0a36117e310c",
+      "name":"work-and-income",
+      "state":"active",
+      "vocabulary_id":null
+    }
+  ],
+  "relationships_as_subject":[
+
+  ],
+  "relationships_as_object":[
+
+  ]
+}
