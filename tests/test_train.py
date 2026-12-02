@@ -6,14 +6,18 @@ Uses tiny synthetic features (from conftest) to verify:
   - promotion rule works (new MAE < champion promotes; otherwise skips)
 """
 
+from unittest.mock import patch
+
 import numpy as np
 import pandas as pd
 import pytest
+import wandb.errors
 
 from src.feature_pipeline.features import feature_columns
 from src.training_pipeline.baselines import reliability_groups
 from src.training_pipeline.train import (
     N_BACKTEST_QUARTERS,
+    _read_champion_mae,
     days_bucket,
     evaluate,
     prepare_features,
@@ -137,6 +141,24 @@ def test_prepare_features_casts_categoricals(synthetic_features):
     for col in ["gender", "nationality", "age_group", "status_t"]:
         if col in prepared.columns:
             assert prepared[col].dtype.name == "category", f"{col} not cast to category"
+
+
+def test_read_champion_mae_returns_inf_when_not_found():
+    """_read_champion_mae() returns inf when the registry artifact does not exist."""
+    not_found = wandb.errors.CommError("artifact membership 'unemployment-nowcast:champion' not found")
+    with patch("wandb.Api") as mock_api:
+        mock_api.return_value.artifact.side_effect = not_found
+        result = _read_champion_mae()
+    assert result == float("inf")
+
+
+def test_read_champion_mae_raises_on_auth_error():
+    """_read_champion_mae() propagates non-not-found CommErrors (e.g. auth failures)."""
+    auth_error = wandb.errors.CommError("401 Unauthorized")
+    with patch("wandb.Api") as mock_api:
+        mock_api.return_value.artifact.side_effect = auth_error
+        with pytest.raises(wandb.errors.CommError, match="401"):
+            _read_champion_mae()
 
 
 def test_promotion_rule():

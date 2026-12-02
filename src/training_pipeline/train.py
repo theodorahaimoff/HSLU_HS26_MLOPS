@@ -14,7 +14,6 @@ Model: one pooled LightGBM regressor on y_yoy. Forecast = rate_t3 + predicted y_
 import argparse
 import json
 import os
-import warnings
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -32,6 +31,7 @@ SEED = 42
 N_BACKTEST_QUARTERS = 12
 # Read from env so CI and local share the same values without hardcoding
 WANDB_ENTITY = os.getenv("WANDB_ENTITY", "theodora-haimoff-hochschule-luzern")
+WANDB_ORG = os.getenv("WANDB_ORG", "theodora-haimoff-hochschule-luzern-org")
 WANDB_PROJECT = os.getenv("WANDB_PROJECT", "hslu-mlops-hs26")
 WANDB_REGISTRY_COLLECTION = "unemployment-nowcast"
 
@@ -356,19 +356,25 @@ def _wandb_log(
 
 
 def _read_champion_mae() -> float:
-    """Read the current champion's all-A MAE from the W&B registry. Returns inf if none."""
+    """Read the current champion's all-A MAE from the W&B registry.
+
+    Fetches the artifact directly by alias so the registry path and alias are
+    resolved in one API call. Returns inf when no champion exists yet; raises
+    on any other error (auth, network) so problems are visible immediately.
+    """
     import wandb
 
+    api = wandb.Api()
+    path = f"{WANDB_ORG}/wandb-registry-model/{WANDB_REGISTRY_COLLECTION}:champion"
     try:
-        api = wandb.Api()
-        collection = api.artifact_collection(type_name="model", name=f"wandb-registry-model/{WANDB_REGISTRY_COLLECTION}")
-        for version in collection.versions():
-            if "champion" in (version.aliases or []):
-                champ_backtest = (version.metadata or {}).get("backtest_metrics", {})
-                return float(champ_backtest.get("mae_all_a_segments", float("inf")))
-    except Exception as exc:
-        warnings.warn(f"Could not read champion MAE from W&B registry: {exc}", stacklevel=2)
-    return float("inf")
+        art = api.artifact(path)
+    except wandb.errors.CommError as exc:
+        msg = str(exc).lower()
+        if "not found" in msg or "does not exist" in msg:
+            return float("inf")  # collection or alias does not exist yet
+        raise  # auth / network errors propagate loudly
+    champ_backtest = (art.metadata or {}).get("backtest_metrics", {})
+    return float(champ_backtest.get("mae_all_a_segments", float("inf")))
 
 
 def main() -> None:
