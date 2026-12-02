@@ -173,7 +173,8 @@ headheight=22pt, headsep=4mm, footskip=5mm]{geometry}
 	First GCS version with \texttt{new\_sake\_release: true} after 18.11: \textbf{2026-11-21} (Q3 2026).
 	The trigger was not live then; replayed manually on 2026-12-02: feature pipeline run produced version
 	\texttt{2026-12-02T174906Z}; \texttt{train.py} run locally (W\&B run above); then
-	\texttt{training\_pipeline.yml} dispatched via the GitHub Actions UI (see Actions tab).
+	\texttt{training\_pipeline.yml} dispatched via the GitHub Actions UI:
+	\url{https://github.com/theodorahaimoff/HSLU_HS26_MLOPS/actions/runs/46939374296}.
 	From this commit, a new SAKE release triggers retraining automatically.
 	Drift monitor runs non-blocking after every feature pipeline run (\file{monitor.py}, E1 second half).
 
@@ -216,10 +217,11 @@ headheight=22pt, headsep=4mm, footskip=5mm]{geometry}
 		The full 45-segment panel requires 2010-Q1; scope unchanged, no code change needed.
 		Recorded in D19. \newline \file{docs/decisions.md}, D19 \\
 		\addlinespace[0.3em]
-		E1 & Trigger: retrain on new SAKE release & \partly &
+		E1 & Trigger: retrain on new SAKE release & \changed &
 		Feature pipeline exposes \texttt{new\_sake\_release} and \texttt{feature\_version} outputs; a second
 		job calls the training workflow when \texttt{true}. Local W\&B run and registry entry done (§\,1.1).
-		GitHub Actions dispatch replayed manually via the UI for the Q3 release (Actions tab).
+		GitHub Actions replay run:
+		\url{https://github.com/theodorahaimoff/HSLU_HS26_MLOPS/actions/runs/46939374296}.
 		Drift monitor runs non-blocking after every feature pipeline run (\file{monitor.py}).
 		\newline \file{feature\_pipeline.yml}, \file{training\_pipeline.yml}, \file{monitor.py} \\
 		\addlinespace[0.3em]
