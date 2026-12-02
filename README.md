@@ -19,7 +19,7 @@ indicators, so it tracks the most current information rather than providing a fu
 |---|---|
 | MS1 · Proposal | ✅ submitted, reviews answered in [`docs/ms2_summary.pdf`](docs/ms2_summary.pdf) |
 | **MS2 · Feature pipeline** | ✅ live ingestion + backfill, leakage-checked features in a versioned feature store on GCS, scheduled daily |
-| **MS3 · Training pipeline** | ✅ pooled LightGBM, walk-forward backtest, auto-retrain on new SAKE release, W&B tracking |
+| **MS3 · Training pipeline** | ✅ pooled LightGBM, walk-forward backtest, auto-retrain on new SAKE release — [W&B project](https://wandb.ai/theodora-haimoff-hochschule-luzern/hslu-mlops-hs26) · [Registry](https://wandb.ai/registry/model) · [`docs/ms3_summary.pdf`](docs/ms3_summary.pdf) |
 | MS4 · Inference + UI | planned: batch forecasts for all 45 segments, deployed on Cloud Run |
 
 **Where to look first (MS3):**
