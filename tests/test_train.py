@@ -11,7 +11,6 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 import pytest
-import wandb.errors
 
 from src.feature_pipeline.features import feature_columns
 from src.training_pipeline.baselines import reliability_groups
@@ -23,6 +22,10 @@ from src.training_pipeline.train import (
     prepare_features,
     walk_forward_backtest,
 )
+
+# Training packages are only in the `train` group (D8): skip these tests when the feature pipeline runs them
+pytest.importorskip("lightgbm")
+wandb = pytest.importorskip("wandb")
 
 # ---- Synthetic features ----------------------------------------------------------------
 
