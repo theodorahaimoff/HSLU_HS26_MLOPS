@@ -364,7 +364,8 @@ def _read_champion_mae() -> float:
     """
     import wandb
 
-    api = wandb.Api()
+    # Pin the entity: without it the API uses the account's default team, which may be in another org
+    api = wandb.Api(overrides={"entity": WANDB_ENTITY})
     path = f"{WANDB_ORG}/wandb-registry-model/{WANDB_REGISTRY_COLLECTION}:champion"
     try:
         art = api.artifact(path)
