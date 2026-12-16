@@ -9,7 +9,12 @@ name: Feature pipeline
 on:
   schedule:
     - cron: "17 5 * * *" # daily 05:17 UTC (06:17 / 07:17 in Zurich)
-  workflow_dispatch: {} # "Run workflow" button under Actions
+  workflow_dispatch: # "Run workflow" button under Actions
+    inputs:
+      force_train:
+        description: "Also run the training job without a new SAKE release (demo of the full chain)"
+        type: boolean
+        default: false
 
 concurrency:
   group: feature-pipeline # never two runs writing the same version at once
@@ -76,7 +81,8 @@ jobs:
 
   train:
     needs: run
-    if: needs.run.outputs.new_sake_release == 'true'
+    # Scheduled runs: only on a new SAKE release (D4). Manual runs can force it with the force_train box.
+    if: needs.run.outputs.new_sake_release == 'true' || inputs.force_train
     uses: ./.github/workflows/training_pipeline.yml
     with:
       feature_version: ${{ needs.run.outputs.feature_version }}
