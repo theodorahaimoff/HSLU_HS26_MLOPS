@@ -2,7 +2,7 @@
 name = "hslu-hs26-mlops"
 version = "0.1.0"
 requires-python = ">=3.14"
-description = "Quarter-ahead Swiss ILO unemployment nowcast for 45 demographic segments (HSLU MLOps HS26)"
+description = "Nowcast of the Swiss ILO unemployment rate for 45 demographic segments (HSLU MLOps HS26)"
 # Runtime of the feature pipeline: shared by all Docker images
 dependencies = [
     "google-cloud-storage>=2.16",
@@ -12,7 +12,7 @@ dependencies = [
     "requests>=2.31",
 ]
 
-# Installed only on request (D8): `uv sync --group train` (MS3), `uv sync --group ui` (MS4).
+# Installed only on request (D8): `uv sync --group train`, `uv sync --group ui`.
 # `dev` is installed by a plain `uv sync`; the Docker images use --no-dev plus the one group they need.
 [dependency-groups]
 train = [

@@ -86,7 +86,7 @@ def backfill(
 
     For each pair of consecutive SAKE releases, one ``month_end`` row set is added per calendar-month end
     between them (D15: gives the backtest the same offsets as the live nowcast). Month-ends from the latest
-    release up to the run date are also included.  Release and refresh rows are kept as before.
+    release up to the run date are also included.
     """
     first_t = cfg.START_QUARTER + 4  # first quarter with a value 4 quarters earlier, needed for yoy_t
     dates = releases[(releases.index >= first_t) & (releases <= pd.Timestamp(run_date))]
