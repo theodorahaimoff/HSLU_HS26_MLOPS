@@ -1,6 +1,6 @@
 name: Training pipeline
 
-# Triggered automatically by the feature pipeline when a new SAKE release is detected,
+# Triggered automatically by the feature pipeline while no model was trained on the current SAKE release (D22),
 # or manually via "Run workflow" with an optional feature_version input.
 
 on:
@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write # keyless login to Google Cloud (D24)
 
 jobs:
   train:
@@ -40,15 +41,13 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3
         with:
-          credentials_json: ${{ secrets.GCP_KEY_JSON }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.PIPELINE_SA }}
 
       - name: Run training pipeline
         env:
           GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
           WANDB_API_KEY: ${{ secrets.WANDB_API_KEY }}
-        run: |
-          if [ -n "${{ inputs.feature_version }}" ]; then
-            uv run python -m src.training_pipeline.train --feature-version "${{ inputs.feature_version }}"
-          else
-            uv run python -m src.training_pipeline.train
-          fi
+          FEATURE_VERSION: ${{ inputs.feature_version }}
+        run: uv run python -m src.training_pipeline.train ${FEATURE_VERSION:+--feature-version "$FEATURE_VERSION"}

@@ -24,7 +24,7 @@ jobs:
           enable-cache: true
 
       - name: Install from uv.lock (fails if the lockfile is stale)
-        run: uv sync --locked --group train
+        run: uv sync --locked --all-groups
 
       - name: Lint
         run: uv run ruff check
@@ -32,18 +32,50 @@ jobs:
       - name: Unit tests
         run: uv run pytest -q
 
-  docker:
+  pipelines:
+    # The three pipelines one after the other, from a clean checkout and without credentials
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     needs: test
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build the image
-        run: docker build --build-arg GIT_COMMIT=${{ github.sha }} -t unemployment-features:${{ github.sha }} .
+      - uses: astral-sh/setup-uv@v10.2.0
+        with:
+          enable-cache: true
 
-      - name: Smoke test the image
+      - run: uv sync --locked --no-dev --group train
+      - run: uv run --no-sync python -m src.feature_pipeline.run --offline
+      - run: uv run --no-sync python -m src.training_pipeline.train --offline
+      - run: uv run --no-sync python -m src.inference_pipeline.predict --offline
+      - run: uv run --no-sync python -m src.inference_pipeline.monitor --offline
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - target: features
+            check: import src.feature_pipeline.run
+          - target: model
+            check: import lightgbm, wandb, src.training_pipeline.train, src.inference_pipeline.predict
+          - target: ui
+            check: import streamlit, src.inference_pipeline.monitor
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the image
+        run: docker build --target ${{ matrix.target }} --build-arg GIT_COMMIT=${{ github.sha }} -t unemployment-${{ matrix.target }} .
+
+      - name: Smoke test the image (imports work, runs as non-root)
         run: |
-          docker run --rm --entrypoint python unemployment-features:${{ github.sha }} \
-            -c "import src.feature_pipeline.run; print('image ok')"
-          docker run --rm --entrypoint id unemployment-features:${{ github.sha }}
+          docker run --rm --entrypoint python unemployment-${{ matrix.target }} -c "${{ matrix.check }}; print('image ok')"
+          test "$(docker run --rm --entrypoint id unemployment-${{ matrix.target }} -u)" = 1001
+
+      - name: The app answers on its port
+        if: matrix.target == 'ui'
+        run: |
+          docker run -d --name ui -p 8080:8080 unemployment-ui
+          curl -fsS --retry 15 --retry-delay 2 --retry-all-errors http://localhost:8080/_stcore/health

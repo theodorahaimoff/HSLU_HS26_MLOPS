@@ -1,0 +1,80 @@
+name: Deploy
+
+# Streamlit app -> Cloud Run, on every push to main: test, build, push, deploy without traffic, smoke test, switch.
+# If a step fails, the previous revision keeps serving. Forecasts are not part of the image: the app reads them from
+# the bucket, so a new forecast or champion needs no deployment.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # keyless login to Google Cloud (D24)
+
+env:
+  REGION: europe-west6
+  SERVICE: unemployment-nowcast
+  IMAGE: europe-west6-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/mlops/unemployment-ui:${{ github.sha }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.2.0
+        with:
+          enable-cache: true
+
+      - name: 1 · Test
+        run: uv sync --locked --all-groups && uv run ruff check && uv run pytest -q
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: 2 + 3 · Build and push, tagged with the commit
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build --target ui --build-arg GIT_COMMIT=${{ github.sha }} -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: 4 · Deploy as candidate, without traffic
+        id: candidate
+        env:
+          GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
+        run: |
+          # The very first deployment creates the service, which is not possible without traffic
+          NO_TRAFFIC=""
+          if gcloud run services describe "$SERVICE" --region "$REGION" >/dev/null 2>&1; then NO_TRAFFIC="--no-traffic"; fi
+          gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --tag candidate $NO_TRAFFIC \
+            --service-account "${{ vars.UI_SA }}" --set-env-vars "GCS_BUCKET=$GCS_BUCKET" \
+            --allow-unauthenticated --memory 1Gi --cpu 1 --min-instances 0 --max-instances 2 \
+            --session-affinity --timeout 3600 --quiet
+          URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format json \
+            | jq -r '.status.traffic[] | select(.tag == "candidate") | .url')
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      - name: 5 · Smoke test (app answers, forecasts come from the champion, page renders)
+        env:
+          GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
+          WANDB_API_KEY: ${{ secrets.WANDB_API_KEY }}
+        run: uv run python -m src.inference_pipeline.smoke_test "${{ steps.candidate.outputs.url }}"
+
+      - name: 6 · Switch all traffic to the new revision
+        run: |
+          gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-latest --quiet
+          URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
+          echo "Live: $URL" | tee -a "$GITHUB_STEP_SUMMARY"

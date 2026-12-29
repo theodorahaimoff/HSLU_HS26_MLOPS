@@ -1,7 +1,6 @@
 name: Feature pipeline
 
-# Pulls SAKE, WEA and LIK, stores every pull with its download date, rebuilds the features (backfill + refresh)
-# and writes a new version to the feature store on GCS.
+# The daily chain: features -> training (only if needed) -> forecasts and monitoring.
 #
 # Daily: WEA is published weekly and LIK monthly, but not always on the same weekday. Unchanged files are not stored
 # again (pull log, D5), so a run without new data only costs a few seconds. GitHub may start scheduled runs late.
@@ -17,15 +16,17 @@ on:
         default: false
 
 concurrency:
-  group: feature-pipeline # never two runs writing the same version at once
+  group: pipelines # never two runs writing to the bucket at once
   cancel-in-progress: false
 
 permissions:
   contents: read
-  issues: write # E5: open an issue on failure
+  id-token: write # keyless login to Google Cloud (D24)
+  issues: write # E5 (MS2): open an issue on failure or drift
 
 jobs:
   run:
+    name: Features
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -41,13 +42,15 @@ jobs:
       - name: Install from uv.lock
         run: uv sync --locked
 
-      - name: Unit tests # a broken pipeline must not write a feature version
+      - name: Unit tests # a broken pipeline must not write a feature version; training tests are skipped here (B1)
         run: uv run pytest -q
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3
         with:
-          credentials_json: ${{ secrets.GCP_KEY_JSON }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.PIPELINE_SA }}
 
       - name: Run feature pipeline
         id: pipeline
@@ -55,35 +58,38 @@ jobs:
           GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
         run: uv run python -m src.feature_pipeline.run
 
-      # E1: run drift monitor after every feature pipeline run (non-blocking)
-      - name: Run drift monitor
-        if: success()
-        continue-on-error: true
-        env:
-          GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
-        run: uv run python -m src.training_pipeline.monitor
-
-      # E5: open a GitHub issue when the pipeline fails so the team is notified
-      - name: Open issue on failure
-        if: failure()
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const title = `Feature pipeline failed: ${new Date().toISOString().slice(0,10)}`;
-            const body = `The feature pipeline failed in run [${context.runId}](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}).\n\nPlease investigate and re-run once fixed.`;
-            await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title,
-              body,
-              labels: ['pipeline-failure'],
-            });
-
   train:
+    name: Training
     needs: run
-    # Scheduled runs: only on a new SAKE release (D4). Manual runs can force it with the force_train box.
+    # Scheduled runs: only while no model was trained on the current SAKE release (D4, D22).
+    # Manual runs can force it with the force_train box.
     if: needs.run.outputs.new_sake_release == 'true' || inputs.force_train
     uses: ./.github/workflows/training_pipeline.yml
     with:
       feature_version: ${{ needs.run.outputs.feature_version }}
     secrets: inherit
+
+  infer:
+    name: Inference
+    needs: [run, train]
+    # After every feature run. If the training was skipped or failed, the current champion makes the forecasts.
+    if: ${{ !cancelled() && needs.run.result == 'success' }}
+    uses: ./.github/workflows/inference_pipeline.yml
+    secrets: inherit
+
+  notify:
+    name: Open issue on failure
+    needs: [run, train, infer]
+    if: ${{ !cancelled() && contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            await github.rest.issues.create({
+              ...context.repo,
+              title: `Pipeline failed: ${new Date().toISOString().slice(0, 10)}`,
+              body: `Features: ${{ needs.run.result }} · training: ${{ needs.train.result }} · inference: ${{ needs.infer.result }}\n\nRun: ${run}`,
+              labels: ['pipeline-failure'],
+            });
