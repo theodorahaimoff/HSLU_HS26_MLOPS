@@ -149,7 +149,8 @@ def show_group(newest: pd.DataFrame, rates: pd.DataFrame) -> None:
     year_earlier = f"Q{row['target_quarter'][-1]} {int(row['target_quarter'][:4]) - 1}"
     with result:
         st.subheader(name, anchor=False)
-        text = f"In {quarter}, an estimated **{row['forecast']:.1f} %** of the workforce{'' if is_national else ' in this group'} is unemployed"
+        workforce = "the workforce" if is_national else "the workforce in this group"
+        text = f"In {quarter}, an estimated **{row['forecast']:.1f} %** of {workforce} is unemployed"
         if not is_national:
             text += f", compared with {national['forecast']:.1f} % in all of Switzerland"
         st.markdown(text + ".")
