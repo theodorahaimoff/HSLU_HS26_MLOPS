@@ -1,8 +1,8 @@
 # Swiss Segmented Unemployment Rate Predictor
 
-**Live app:** [unemployment-nowcast](https://swiss-unemployment-nowcast.web.app)
+**Live app:** [swiss-unemployment-nowcast.web.app](https://swiss-unemployment-nowcast.web.app)
 
-MLOps HS26 semester project (P04) — Hochschule Luzern
+MLOps HS26 semester project (P04), Hochschule Luzern
 
 [![CI](https://github.com/theodorahaimoff/HSLU_HS26_MLOPS/actions/workflows/ci.yml/badge.svg)](https://github.com/theodorahaimoff/HSLU_HS26_MLOPS/actions/workflows/ci.yml)
 [![Feature pipeline](https://github.com/theodorahaimoff/HSLU_HS26_MLOPS/actions/workflows/feature_pipeline.yml/badge.svg)](https://github.com/theodorahaimoff/HSLU_HS26_MLOPS/actions/workflows/feature_pipeline.yml)
@@ -16,22 +16,15 @@ indicators, so it tracks the most current information rather than providing a fu
 
 [Proposal (MS1)](docs/proposal.pdf) · [Decision log](docs/decisions.md) · [MS2 summary](docs/ms2_summary.pdf) · [MS3 summary](docs/ms3_summary.pdf) · [MS4 summary](docs/ms4_summary.pdf)
 
-## Status
+## Where to look first
 
-| Milestone | State |
-|---|---|
-| MS1 · Proposal | ✅ submitted, reviews answered in [`docs/ms2_summary.pdf`](docs/ms2_summary.pdf) |
-| **MS2 · Feature pipeline** | ✅ live ingestion + backfill, leakage-checked features in a versioned feature store on GCS, scheduled daily |
-| **MS3 · Training pipeline** | ✅ pooled LightGBM, walk-forward backtest, auto-retrain on new SAKE release — [W&B project](https://wandb.ai/theodora-haimoff-hochschule-luzern/hslu-mlops-hs26) · [Registry](https://wandb.ai/registry/model) · [`docs/ms3_summary.pdf`](docs/ms3_summary.pdf) |
-| **MS4 · Live system** | daily batch forecasts for all 45 segments, monitoring, Streamlit app on Cloud Run |
-
-**Where to look first (MS4):**
 [`src/inference_pipeline/predict.py`](src/inference_pipeline/predict.py) champion + newest features → 45 forecasts ·
 [`src/training_pipeline/promotion.py`](src/training_pipeline/promotion.py) the gate for a new champion ·
 [`src/inference_pipeline/monitor.py`](src/inference_pipeline/monitor.py) drift, stability, realised error ·
 [`.github/workflows/feature_pipeline.yml`](.github/workflows/feature_pipeline.yml) the daily chain ·
 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) candidate, smoke test, switch ·
-[`docs/decisions.md`](docs/decisions.md) D20–D24.
+[`docs/decisions.md`](docs/decisions.md) D20–D24 ·
+[W&B project](https://wandb.ai/theodora-haimoff-hochschule-luzern/hslu-mlops-hs26) experiment tracking.
 
 ## Architecture (FTI)
 
@@ -66,8 +59,8 @@ flowchart LR
 **Scope.** SAKE from 2010Q1, the first quarter with the full gender × nationality × age breakdown. The 65+ age group
 is excluded. This gives the national total plus 44 segments, with no missing values.
 
-**How it stays live.** SAKE changes once a quarter, so the estimate is a nowcast — an estimate of the current
-quarter's rate before the official figure is published, not an outlook for a future period. New WEA values arrive
+**How it stays live.** SAKE changes once a quarter, so the estimate is a nowcast: it covers
+a quarter whose official figure is not published yet, not a future period. New WEA values arrive
 weekly and new LIK values monthly, and each refreshes the features. A new SAKE release triggers retraining (D1, D4).
 The refresh keeps the estimate current, but in the backtest it did not make it more accurate during a quarter (D20).
 
@@ -91,7 +84,7 @@ backtest, MAE in pp on the 28 reliable segments, snapshot of 2026-10-15:
 
 ## Feature store
 
-A "versioned Parquet on GCS" feature store, in one bucket:
+Versioned Parquet files on GCS. The same bucket also holds the forecasts and drift reports:
 
 ```
 raw/pull_log.csv                                     every pull: download date, SHA-256, release date, file
@@ -112,7 +105,7 @@ Every row is computed only from values that were published by its `as_of` date (
 Before anything is written, every pull is validated (structure and plausible value ranges, D14) and the features are
 checked for leakage; the run stops if a check fails.
 
-Versions use UTC run timestamps (`2026-12-02T171530Z`) so a second run on the same day keeps the first (A1).
+Versions use UTC run timestamps (`2026-12-02T171530Z`) so a second run on the same day keeps the first.
 `features.parquet` is written first; a version is only visible to readers once its `manifest.json` exists.
 
 | Group | Columns |
@@ -201,12 +194,12 @@ gh workflow run inference_pipeline.yml
 .github/workflows/      ci, feature_pipeline (daily chain), training_pipeline, inference_pipeline, deploy
 config/training.toml    settings of the training pipeline
 docs/                   proposal, milestone summaries, decisions.md
-notebooks/              01 data exploration, 02 features, 03 training (MS3), 04 model choice and inference
+notebooks/              01 data exploration, 02 features, 04 model choice and inference (03: at tag ms3)
 scripts/setup_gcp.sh    one-time Google Cloud setup
 src/
 ├── common/             config, storage (GCS / local), feature store, forecast store, model, registry
 ├── feature_pipeline/   sources (pull, parse, validate), pull_log, features (build, backfill, checks), run
-├── training_pipeline/  config, baselines, train (compare, backtest, fit), promotion (gate), wea_revision (A1)
+├── training_pipeline/  config, baselines, train (compare, backtest, fit), promotion (gate), wea_revision
 └── inference_pipeline/ predict, monitor, smoke_test
 streamlit_app.py        the app
 tests/                  unit tests, no network or credentials needed

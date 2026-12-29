@@ -1,29 +1,30 @@
 # Decision log
 
 Design decisions for the Swiss Segmented Unemployment Rate Predictor (P04, MLOps HS26).
-Each entry names the review label it answers, so `docs/ms2_summary.pdf` can refer to it.
+Each entry names the review point it answers, e.g. "MS1 E1" is point E1 of the MS1 reviews. The answers to all
+points are in the milestone summaries in this folder. Review labels inside D1–D14 are from MS1, in D15–D19 from MS2.
 
 | ID | Date | Decision | Answers |
 |----|------|----------|---------|
-| D1 | 2026-10-15 | Nowcast with weekly and monthly indicators; SAKE stays the quarterly target | E1 |
-| D2 | 2026-10-15 | Add SECO Weekly Economic Activity (WEA) as the main live source | E1 |
-| D3 | 2026-10-15 | Switch the CPI covariate from quarterly to monthly LIK | E1 |
-| D4 | 2026-10-15 | Retrain on a new SAKE release, not on a weekly schedule | E2 |
-| D5 | 2026-10-15 | Store the download date with every pull of every source | A1 |
-| D6 | 2026-10-15 | Predict the year-on-year change; forecast = same quarter last year + change | B2 |
-| D7 | 2026-10-15 | Features computed as of the release date of the latest SAKE quarter | E1, leakage |
-| D8 | 2026-11-02 | Exact dependency versions in `uv.lock`, installed with `uv sync --locked` everywhere | B3 |
-| D9 | 2026-11-02 | Keep the BFS `STATUS` code as a column; set the success target on the reliable segments | A2, B1 |
-| D10 | 2026-11-02 | Seasonal naive is the stronger baseline; target restated against it | B2 |
+| D1 | 2026-10-15 | Nowcast with weekly and monthly indicators; SAKE stays the quarterly target | MS1 E1 |
+| D2 | 2026-10-15 | Add SECO Weekly Economic Activity (WEA) as the main live source | MS1 E1 |
+| D3 | 2026-10-15 | Switch the CPI covariate from quarterly to monthly LIK | MS1 E1 |
+| D4 | 2026-10-15 | Retrain on a new SAKE release, not on a weekly schedule | MS1 E2 |
+| D5 | 2026-10-15 | Store the download date with every pull of every source | MS1 A1 |
+| D6 | 2026-10-15 | Predict the year-on-year change; forecast = same quarter last year + change | MS1 B2 |
+| D7 | 2026-10-15 | Features computed as of the release date of the latest SAKE quarter | MS1 E1, leakage |
+| D8 | 2026-11-02 | Exact dependency versions in `uv.lock`, installed with `uv sync --locked` everywhere | MS1 B3 |
+| D9 | 2026-11-02 | Keep the BFS `STATUS` code as a column; set the success target on the reliable segments | MS1 A2, B1 |
+| D10 | 2026-11-02 | Seasonal naive is the stronger baseline; target restated against it | MS1 B2 |
 | D11 | 2026-11-02 | Data versioning with dated raw files, hashes and manifests in the bucket, not DVC | reproducibility |
-| D12 | 2026-11-02 | Feature pipeline scheduled daily instead of weekly | E1 |
-| D13 | 2026-11-02 | Batch inference with a Streamlit UI; no FastAPI service | E3 |
+| D12 | 2026-11-02 | Feature pipeline scheduled daily instead of weekly | MS1 E1 |
+| D13 | 2026-11-02 | Batch inference with a Streamlit UI; no FastAPI service | MS1 E3 |
 | D14 | 2026-11-02 | Validate structure and plausible value ranges of every pull before building features | data quality |
-| D15 | 2026-12-02 | `days_since_release` is an audit column only, not a model feature | B1 |
-| D16 | 2026-12-02 | No hierarchical reconciliation; the app says that groups may not add up | B3 |
-| D17 | 2026-12-02 | WEA publication lag from pull log: not yet, `WEA_LAG_DAYS` kept for now | E2 |
-| D18 | 2026-12-29 | No vintage-aware backfill: a WEA revision moves the forecast by about 0.01 pp | E3, MS3 A1 |
-| D19 | 2026-12-02 | SAKE before 2010 not fully comparable; keep 2010Q1 scope | B4 |
+| D15 | 2026-12-02 | `days_since_release` is an audit column only, not a model feature | MS2 B1 |
+| D16 | 2026-12-29 | No hierarchical reconciliation; the app says that groups may not add up | MS2 B3 |
+| D17 | 2026-12-29 | Constant WEA publication lag: a longer lag hardly changes the backtest | MS2 E2 |
+| D18 | 2026-12-29 | No vintage-aware backfill: a WEA revision moves the forecast by about 0.01 pp | MS2 E3, MS3 A1 |
+| D19 | 2026-12-02 | SAKE before 2010 not fully comparable; keep 2010Q1 scope | MS2 B4 |
 | D20 | 2026-12-29 | Serve the average of two models: with and without WEA and inflation | MS3 B2, B3, B4 |
 | D21 | 2026-12-29 | Promotion gate: same rows, better than the naive baseline, no worse than the champion | MS3 E2 |
 | D22 | 2026-12-29 | Retraining stays due until a model was trained on the current SAKE file | MS3 E1 |
@@ -92,11 +93,11 @@ Each entry names the review label it answers, so `docs/ms2_summary.pdf` can refe
 | BFS LIK datasets per year on opendata.swiss | HTML and PDF only |
 | BFS table "CPI (december 2015=100), detailed results since 1982" | Last updated February 2021, old basket, `.xls` |
 
-**Note.** Inflation correlates with the unemployment level (−0.63 three quarters later), but hardly with its change, so part of the link is likely a shared trend. Its contribution is checked in the MS3 evaluation.
+**Note.** Inflation correlates with the unemployment level (−0.63 three quarters later), but hardly with its change, so part of the link is likely a shared trend. Its contribution is measured in D20.
 
 ## D4 · Retraining cadence
 
-**Decision.** Retraining is triggered by a new SAKE release (new resource or changed hash → retrain → compare with the registered model). New WEA or LIK values only refresh inference.
+**Decision.** Retraining is triggered by a new SAKE release (new resource or changed hash → retrain → compare with the registered model). New WEA or LIK values only refresh inference. How the trigger works: D22; how the models are compared: D21.
 
 **Why.** Weekly retraining on unchanged quarterly labels produces identical models (editorial point E2).
 
@@ -131,13 +132,13 @@ Between SAKE releases, the weekly and monthly refresh recomputes the WEA and inf
 
 **Limitation.** Only the current version of each source is available, not past versions. If SECO, the SNB or the BFS revised older values, the backtest uses the corrected numbers. From now on every pull is stored with its date (D5).
 
-**Open: the WEA lag.** The 24 days were set from two pulls (24 and 20 days). On 02.11.2026 the newest WEA week was 28 days old, so SECO does not always publish within 24 days. If longer delays repeat, the backfill uses some WEA weeks a few days earlier than they were available. The pull log records when each week first appeared; the lag is re-measured from it in MS3, before training.
+**Open: the WEA lag.** The 24 days were set from two pulls (24 and 20 days). On 02.11.2026 the newest WEA week was 28 days old, so SECO does not always publish within 24 days. If longer delays repeat, the backfill uses some WEA weeks a few days earlier than they were available. The effect of a longer lag is measured in D17.
 
 ## D8 · Pinned dependencies
 
 **Decision.** `uv.lock` pins every package with its exact version and hash, and is committed. Every install uses `uv sync --locked`: the CI run, the scheduled pipeline and the Docker build. `--locked` fails when `uv.lock` no longer matches `pyproject.toml`, so a forgotten `uv lock` turns CI red instead of installing something else. The old `requirements.txt` with minimum versions only was removed.
 
-**Split.** `dependencies` holds only what the feature pipeline runs on (pandas, pyarrow, requests, google-cloud-storage, python-dotenv). Everything else is in dependency groups: `dev` (Jupyter, Matplotlib, pytest, ruff), `train` (LightGBM, W&B, from MS3) and `ui` (Streamlit, from MS4). A plain `uv sync` adds `dev`; the other groups are installed on request (`uv sync --group train`). The Docker image installs with `--no-dev` and gets no group at all: 27 instead of 66 packages, half the size (305 instead of 610 MB installed), and fewer packages that can carry vulnerabilities.
+**Split.** `dependencies` holds only what the feature pipeline runs on (pandas, pyarrow, requests, google-cloud-storage, python-dotenv). Everything else is in dependency groups: `dev` (Jupyter, Matplotlib, pytest, ruff), `train` (LightGBM, W&B, from MS3) and `ui` (Streamlit, from MS4). A plain `uv sync` adds `dev`; the other groups are installed on request (`uv sync --group train`). There are three Docker images, each with only what it needs: `features` without any group, `model` with `train`, and `ui` with `ui`. None contains the development tools. Fewer packages also mean fewer that can carry vulnerabilities.
 
 ## D9 · Reliability flags of small segments
 
@@ -168,7 +169,7 @@ Window: the last 12 target quarters, 2023Q3–2026Q2, the same window as the wal
 
 **Decision.** Seasonal naive is the stronger baseline. Because the series is not seasonally adjusted (D6), persistence carries last quarter's season into the next one. The target is restated: **the model's MAE over the last 12 quarters is at least 15 % lower than the seasonal-naive MAE on the 28 segments without `U` values, i.e. at most 0.535 pp (0.630 × 0.85).** The 17 segments with `U` values and the national total are reported against both baselines, without a target.
 
-**Note.** A model that predicts a year-on-year change of zero (D6) reproduces the seasonal naive exactly, so the target measures what the WEA and inflation features add on top of it. The numbers are recomputed with every new SAKE release.
+**Note.** A model that predicts a year-on-year change of zero (D6) reproduces the seasonal naive exactly, so the target measures what the model adds on top of it. The numbers are recomputed with every new SAKE release.
 
 ## D11 · Data versioning without DVC
 
@@ -179,7 +180,7 @@ Window: the last 12 target quarters, 2023Q3–2026Q2, the same window as the wal
 | DVC | Here |
 |---|---|
 | Content hash in a `.dvc` file in Git | SHA-256 of every pull in `raw/pull_log.csv` |
-| Data in a remote (S3, GCS) | Every changed file as `raw/<source>/<download date>.csv` on GCS |
+| Data in a remote (S3, GCS) | Every changed file as `raw/<source>/<download time>.csv` on GCS |
 | `git checkout` + `dvc checkout` to get a past version | Every feature version has a `manifest.json` with the hashes of its source files and the git commit of the code that built it |
 
 **Why.** The data is not edited by hand and not committed by people: it arrives from three live sources on a schedule. The pipeline therefore versions it itself, at the moment of download, with no extra tool or second remote. DVC would add value if raw data were changed manually or if expensive pipeline stages needed caching. Neither applies: a full run takes under a minute.
@@ -223,35 +224,41 @@ Window: the last 12 target quarters, 2023Q3–2026Q2, the same window as the wal
 | Inflation since 2010 | −10 to +15 % | −1.4 to +3.5 % |
 | Latest quarter, week, month | not after the run date | – |
 
-**Why these bounds.** Wide enough that a real crisis worse than COVID still passes (the job should not fail on real data), narrow enough to catch unit and scale changes, which shift values by a factor of 100. The national total has its own, tighter range because a scale error shows up there most clearly. The bounds are in `src/feature_pipeline/config.py`; drift on the inputs (gradual change within the bounds) is a separate check for MS3/MS4.
+**Why these bounds.** Wide enough that a real crisis worse than COVID still passes (the job should not fail on real data), narrow enough to catch unit and scale changes, which shift values by a factor of 100. The national total has its own, tighter range because a scale error shows up there most clearly. The bounds are in `src/feature_pipeline/config.py`; drift on the inputs (gradual change within the bounds) is a separate check (D23).
 
 ## D15 · `days_since_release` as audit column only (B1)
 
-**Context.** The backfill now includes `month_end` rows at every calendar-month end between consecutive SAKE releases (B1). Each row stores `days_since_release` (as_of minus `sake_released`, in days) so the backtest can group by offset and show how forecast quality degrades as more time passes between a release and the nowcast.
+**Context.** The backfill now includes `month_end` rows at every calendar-month end between consecutive SAKE releases (B1). Each row stores `days_since_release` (as_of minus `sake_released`, in days) so the backtest can group by offset and show how the error changes between two releases.
 
 **Decision.** `days_since_release` is an **audit column** only, not a model feature. It is in `AUDIT_COLUMNS` and excluded from `feature_columns()`.
 
-**Why.** At inference time `days_since_release` can only be known after the SAKE release; using it as a feature would leak the exact offset into the model, forcing it to learn a time-decay that may not generalise. The evaluation already groups by bucket (0–30, 31–60, 61–90, 91+ days) to report how quality changes with offset, which is the monitoring purpose.
+**Why.** It says when a forecast is made, not anything about the labour market. The value would be known at inference time, so it would not leak, but with only about 60 labelled quarters every extra column makes it easier for the model to fit noise. The evaluation groups the error by it (0–30, 31–60, 61+ days); the result is in D20.
 
-## D16 · Hierarchical reconciliation (B3 / MS3 scope)
+## D16 · No hierarchical reconciliation (B3)
 
-**Decision.** Not yet. The 45 series are forecast independently. SAKE publishes rates, not counts, so the standard reconciliation constraint (sub-group counts sum to the total) cannot be applied directly. A rate-level reconciliation requires either count proxies or a specialised method (e.g., MinT on rates). 
+**Decision.** The 45 series are forecast independently and not reconciled. The app says on every page that groups may not add up to the national total.
 
-**Update 2026-12-29.** Not done in MS4. The editorial summary of MS2 rates a note in the UI as enough; the app shows it on every page.
+**Why.** SAKE publishes rates, not counts, so the standard reconciliation constraint (sub-group counts sum to the total) cannot be applied directly. A rate-level reconciliation requires either count proxies or a specialised method (e.g. MinT on rates). The editorial summary of MS2 rates a note in the UI as enough.
 
-## D17 · WEA publication lag from the pull log (E2)
+## D17 · Constant WEA publication lag (E2)
 
-**Context.** Editorial point E2 asks to derive the true availability date for each WEA week from the first `download_date` on which that week appears in `raw/pull_log.csv`, instead of assuming a fixed `WEA_LAG_DAYS` offset. WEA weeks before the log started would continue to use `WEA_LAG_DAYS`.
+**Context.** The backfill assumes that a WEA week is published 24 days after it starts (`WEA_LAG_DAYS`). On 02.11.2026 the newest week was 28 days old. Editorial point E2 asks to take the real date of each week from the pull log.
 
-**Decision.** Not yet implemented in MS3. The backfill uses the constant lag (currently 24 days) for all historical weeks, because the pull log only covers runs since the pipeline started. As the log accumulates, the empirical availability dates become more reliable than the fixed offset. Planned for MS4: read the log, compute per-week `first_seen_date`, and pass those dates to `build_features` instead of `as_of - WEA_LAG_DAYS`.
+**Check.** Backtest of the served average with a longer lag, MAE in pp on the 28 reliable segments, snapshot of 2026-10-15:
 
-## D18 · Vintage-aware backfill (E3)
+| Lag | 2023Q3–2026Q2 | 2020Q4–2023Q3 |
+|---|---|---|
+| **24 days (used)** | 0.498 | 0.665 |
+| 28 days | 0.498 | 0.662 |
+| 35 days | 0.495 | 0.656 |
 
-**Context.** Editorial point E3 asks to build each backfill row from the WEA/LIK file that was current at that `as_of` date, or to report how much the 2026 WEA revisions move the backtest MAE.
+**Decision.** Keep the constant. The result hardly depends on it, and the pull log starts in October 2026, so it could correct only the last few weeks of a history that goes back to 2010. Live forecasts are not affected: they use every week that is in the file on the day of the run.
 
-**Decision.** Not yet. The current backfill uses the newest WEA and LIK files for all historical rows, because past vintages were not stored before the pipeline started (D7 limitation). The pull log and raw files now grow: once enough vintages accumulate (MS4), the backfill can be rebuilt per-vintage.
+## D18 · No vintage-aware backfill (E3, MS3 A1)
 
-**Update 2026-12-29 (MS3 A1).** The first version of this entry compared the change of `wea_13w` with the MAE of the model, which are different units. Now the forecast itself is compared: one forecast date (2026-10-15), one model, the same other inputs, once with the WEA download of 15.10. and once with that of 25.10. (`uv run python -m src.training_pipeline.wea_revision`; weeks that are only in the later download are left out).
+**Context.** Past WEA and inflation values can be revised. The backfill uses the newest file for all historical rows, because older versions were not stored before October 2026 (D7). The reviews ask how much a revision changes the forecast.
+
+**Check.** One forecast date (2026-10-15), one model, the same other inputs, once with the WEA download of 15.10. and once with that of 25.10. (`uv run python -m src.training_pipeline.wea_revision`; weeks that are only in the later download are left out).
 
 | | Download of 15.10. | Download of 25.10. | Change |
 |---|---|---|---|
@@ -265,9 +272,9 @@ Over all 45 segments the served forecast changes by 0.014 pp on average and by 0
 
 **Context.** Reviewer B4 asked whether SAKE has quarterly values before 2010 for the national total and gender/nationality series and whether they are comparable.
 
-**Finding (checked against `data/raw/exploration/sake_2026-10-15.csv`).** The BFS SAKE CSV contains quarterly rows back to 1991-Q1, but before 2010 only 5 series have non-missing (`STATUS=A`) values: national total, Swiss total, foreign total, male total (all ages), and female total (all ages). Every age-group breakdown (`DETAILS_DE` ≠ Total) and every gender × nationality combination is `STATUS=O` (missing) before 2010. The full 3-way breakdown (gender × nationality × age group = 45 segments) is only available from 2010-Q1 onwards.
+**Finding (BFS file of 15.10.2026, notebook 01).** The BFS SAKE CSV contains quarterly rows back to 1991-Q1, but before 2010 only 5 series have non-missing (`STATUS=A`) values: national total, Swiss total, foreign total, male total (all ages), and female total (all ages). Every age-group breakdown (`DETAILS_DE` ≠ Total) and every gender × nationality combination is `STATUS=O` (missing) before 2010. The full 3-way breakdown (gender × nationality × age group = 45 segments) is only available from 2010-Q1 onwards.
 
-**Decision.** Keep the scope at 2010Q1 as set in D7. No code change needed. Using the 5 pre-2010 series would create an unbalanced panel and complicate the pooled model for at most 76 extra training rows; the gain is negligible. The claim in an earlier version of this entry ("back to 2003Q1") was wrong; the actual earliest quarterly value is 1991-Q1 for the national total and gender-total series.
+**Decision.** Keep the scope at 2010Q1 as set in D7. No code change needed. Using the 5 pre-2010 series would create an unbalanced panel and complicate the pooled model for at most 76 extra training rows; the gain is negligible.
 
 ## D20 · Which model is served
 
@@ -337,5 +344,7 @@ DRIFT opens a GitHub issue and shows a warning in the app. It does not start a r
 **Decision.** The Streamlit app runs on Cloud Run (`deploy.yml`): test, build, push, deploy a candidate without traffic, smoke test, switch. The smoke test checks that the app answers, that the newest forecasts come from the current champion, and that the page renders with the real data.
 
 **Access.** GitHub logs in to Google Cloud without a key file (Workload Identity Federation, limited to this repository). Three service accounts: the pipelines may write to the bucket, the deployer may push images and deploy, the app may only read. Setup: `scripts/setup_gcp.sh`.
+
+**Address.** `swiss-unemployment-nowcast.web.app` (Firebase Hosting) forwards to the Cloud Run address, which contains a generated ID and cannot be chosen.
 
 **Cost.** No minimum instance, so an idle app costs nothing. The price is a cold start of some seconds after a quiet night. At most two instances, which caps the bill.
