@@ -22,7 +22,7 @@ Each entry names the review label it answers, so `docs/ms2_summary.pdf` can refe
 | D15 | 2026-12-02 | `days_since_release` is an audit column only, not a model feature | B1 |
 | D16 | 2026-12-02 | No hierarchical reconciliation; the app says that groups may not add up | B3 |
 | D17 | 2026-12-02 | WEA publication lag from pull log: not yet, `WEA_LAG_DAYS` kept for now | E2 |
-| D18 | 2026-12-02 | Vintage-aware backfill: not yet, current backfill uses newest WEA/LIK file | E3 |
+| D18 | 2026-12-29 | No vintage-aware backfill: a WEA revision moves the forecast by about 0.01 pp | E3, MS3 A1 |
 | D19 | 2026-12-02 | SAKE before 2010 not fully comparable; keep 2010Q1 scope | B4 |
 | D20 | 2026-12-29 | Serve the average of two models: with and without WEA and inflation | MS3 B2, B3, B4 |
 | D21 | 2026-12-29 | Promotion gate: same rows, better than the naive baseline, no worse than the champion | MS3 E2 |
@@ -249,7 +249,17 @@ Window: the last 12 target quarters, 2023Q3–2026Q2, the same window as the wal
 
 **Context.** Editorial point E3 asks to build each backfill row from the WEA/LIK file that was current at that `as_of` date, or to report how much the 2026 WEA revisions move the backtest MAE.
 
-**Decision.** Not yet. The current backfill uses the newest WEA and LIK files for all historical rows, because past vintages were not stored before the pipeline started (D7 limitation). The pull log and raw files now grow: once enough vintages accumulate (MS4), the backfill can be rebuilt per-vintage. As an interim check, the difference between `wea_13w` values across the two stored WEA vintages (15.10 and 25.10.2026) was about 0.08 on 2026Q1, which is small relative to the model's MAE of 0.544 pp (D2).
+**Decision.** Not yet. The current backfill uses the newest WEA and LIK files for all historical rows, because past vintages were not stored before the pipeline started (D7 limitation). The pull log and raw files now grow: once enough vintages accumulate (MS4), the backfill can be rebuilt per-vintage.
+
+**Update 2026-12-29 (MS3 A1).** The first version of this entry compared the change of `wea_13w` with the MAE of the model, which are different units. Now the forecast itself is compared: one forecast date (2026-10-15), one model, the same other inputs, once with the WEA download of 15.10. and once with that of 25.10. (`uv run python -m src.training_pipeline.wea_revision`; weeks that are only in the later download are left out).
+
+| | Download of 15.10. | Download of 25.10. | Change |
+|---|---|---|---|
+| `wea_13w` (input) | 2.302 | 2.340 | +0.038 |
+| National total, served average | 5.336 % | 5.346 % | +0.010 pp |
+| National total, model with WEA and inflation | 5.611 % | 5.631 % | +0.021 pp |
+
+Over all 45 segments the served forecast changes by 0.014 pp on average and by 0.032 pp at most (foreign, 55-64). This is small next to the backtest MAE of 0.498 pp, so the backfill keeps using the newest file. One revision is only one example: a larger one would move the forecast more.
 
 ## D19 · SAKE historical coverage before 2010 (B4)
 
