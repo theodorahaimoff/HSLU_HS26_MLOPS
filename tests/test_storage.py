@@ -5,7 +5,13 @@ import pytest
 
 from src.common.feature_store import feature_versions, load_features, load_manifest, write_version
 from src.common.storage import LocalStore
-from src.feature_pipeline.pull_log import is_new_sake_release, load_pull_log, record_pulls
+from src.feature_pipeline.pull_log import (
+    is_new_sake_release,
+    load_pull_log,
+    mark_trained,
+    needs_training,
+    record_pulls,
+)
 
 
 @pytest.fixture
@@ -83,3 +89,19 @@ def test_version_without_manifest_is_not_listed(store):
     # After writing the manifest it appears
     write_version(store, "2026-12-01T120000Z", pd.DataFrame({"x": [42.0]}), {"v": "complete"})
     assert "2026-12-01T120000Z" in feature_versions(store)
+
+
+def test_retraining_stays_due_until_a_model_was_trained(store):
+    """D22: the trigger survives a failed validation or training job on the day of the release."""
+    def manifest(content: bytes) -> dict:
+        _, this_run = record_pulls(store, pulls(sake=content), "probe")
+        return {"version": "v", "sources": this_run.set_index("source")[["sha256"]].to_dict("index")}
+
+    mark_trained(store, manifest(b"sake-v1"))
+    _, day1 = record_pulls(store, pulls(sake=b"sake-v2"), "2027-02-18")
+    assert needs_training(store, day1)
+    _, day2 = record_pulls(store, pulls(sake=b"sake-v2"), "2027-02-19")  # nothing was trained on day 1
+    assert not is_new_sake_release(day2) and needs_training(store, day2)
+    mark_trained(store, manifest(b"sake-v2"))
+    _, day3 = record_pulls(store, pulls(sake=b"sake-v2"), "2027-02-20")
+    assert not needs_training(store, day3)

@@ -17,9 +17,7 @@ venv/
 env/
 
 # ---- Data (fetched by the pipelines, not versioned in git) ----
-data/raw/*
-data/feature_store
-!data/raw/.gitkeep
+data/*
 
 # ---- Experiment tracking / model artifacts ----
 wandb/
@@ -27,7 +25,6 @@ mlruns/
 *.pkl
 *.joblib
 model_registry_cache/
-data/models/
 
 # ---- Notebooks ----
 .ipynb_checkpoints/

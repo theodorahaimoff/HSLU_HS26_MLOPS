@@ -58,3 +58,12 @@ def load_features(store: Store, version: str | None = None) -> pd.DataFrame:
 def load_manifest(store: Store, version: str | None = None) -> dict:
     version = version or feature_versions(store)[-1]
     return json.loads(store.read(f"{FEATURES_PREFIX}/version={version}/manifest.json"))
+
+
+def newest_rows(features: pd.DataFrame) -> pd.DataFrame:
+    """The rows to forecast: one per segment, as of the run date.
+
+    Usually these are the refresh rows. On the day of a SAKE release there are none, and the release rows of that day
+    take their place.
+    """
+    return features[features["as_of"] == features["as_of"].max()]

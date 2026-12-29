@@ -45,3 +45,4 @@ INFLATION_RANGE = (-10.0, 15.0)  # % vs. the same month a year earlier, since 20
 
 # --- Storage keys ---
 PULL_LOG = "raw/pull_log.csv"
+LAST_TRAINED = "training/last_trained.json"

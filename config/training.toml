@@ -1,0 +1,29 @@
+# Settings of the training pipeline (E5). The whole file is logged to W&B with every run and stored in the model card.
+
+# Which model is served (D20): "average", "with_macro" or "without_macro"
+served_model = "average"
+
+seed = 42
+
+[backtest]
+quarters = 12                  # target quarters per period
+earlier_period_end = "2023Q3"  # second period of the comparison: the 12 quarters up to this one (B2)
+target_mae = 0.535             # D10: MAE in pp on the segments without U values
+
+# Feature groups each model leaves out, by column prefix (B2)
+[models.with_macro]
+exclude = []
+
+[models.without_macro]
+exclude = ["wea_", "lik_"]
+
+[lightgbm]
+objective = "regression_l1"
+num_leaves = 31
+learning_rate = 0.05
+n_estimators = 200
+min_child_samples = 10
+subsample = 0.8
+colsample_bytree = 0.8
+verbose = -1
+n_jobs = 1

@@ -1,388 +1,226 @@
-"""Training pipeline: walk-forward backtest, final model, W&B tracking and registry.
+"""Training pipeline: compare the models, backtest, fit the final model, log it to W&B, promote it if it is better.
 
-CLI:
-    uv run python -m src.training_pipeline.train [--offline] [--feature-version V] [--no-wandb]
+    uv run python -m src.training_pipeline.train                        # GCS feature store + W&B
+    uv run python -m src.training_pipeline.train --offline --no-wandb   # local feature store, nothing leaves the laptop
+    uv run python -m src.training_pipeline.train --feature-version V    # a specific feature version
 
-Walk-forward backtest over the last 12 target quarters. For each test quarter Q:
-  - Train on rows whose target quarter was released *before* the first as_of of the rows predicting Q.
-  - Test on all rows predicting Q (kind == 'release' or 'month_end').
-No label leakage: a release date is strictly before the first observation of the test fold.
-
-Model: one pooled LightGBM regressor on y_yoy. Forecast = rate_t3 + predicted y_yoy (D6).
+Walk-forward backtest: for every test quarter, the model is trained only on rows from before the first forecast date
+of that quarter, so no label released later is used. Settings are in config/training.toml (E5).
 """
 
 import argparse
 import json
 import os
+import pickle
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
-from src.common.config import ROOT, git_commit, load_env
+from src.common.config import git_commit, load_env
 from src.common.feature_store import load_features, load_manifest
+from src.common.model import NowcastModel, fit_model, recipe_from_card
+from src.common.registry import COLLECTION, LOCAL_MODELS, REGISTRY_PATH, read_champion, wandb_settings
 from src.common.storage import get_store
 from src.feature_pipeline.features import feature_columns
+from src.feature_pipeline.pull_log import mark_trained
 from src.training_pipeline.baselines import baseline_table, reliability_groups
+from src.training_pipeline.config import load_config, make_recipe
+from src.training_pipeline.promotion import Decision, decide
 
-# Fixed seed for reproducibility
-SEED = 42
-N_BACKTEST_QUARTERS = 12
-# Read from env so CI and local share the same values without hardcoding
-WANDB_ENTITY = os.getenv("WANDB_ENTITY", "theodora-haimoff-hochschule-luzern")
-WANDB_ORG = os.getenv("WANDB_ORG", "theodora-haimoff-hochschule-luzern-org")
-WANDB_PROJECT = os.getenv("WANDB_PROJECT", "hslu-mlops-hs26")
-WANDB_REGISTRY_COLLECTION = "unemployment-nowcast"
+MIN_TRAINING_ROWS = 10
+DAYS_BUCKETS = {"0-30": (0, 30), "31-60": (31, 60), "61+": (61, 9999)}
 
-# Small, deterministic LightGBM params
-LGBM_PARAMS = {
-    "objective": "regression_l1",
-    "num_leaves": 31,
-    "learning_rate": 0.05,
-    "n_estimators": 200,
-    "min_child_samples": 10,
-    "subsample": 0.8,
-    "colsample_bytree": 0.8,
-    "random_state": SEED,
-    "verbose": -1,
-    "n_jobs": 1,
-}
 
-DAYS_SINCE_RELEASE_BUCKETS = [(0, 30), (31, 60), (61, 90), (91, 9999)]
+# --- Backtest ---------------------------------------------------------------------------------------
+
+
+def labelled_rows(features: pd.DataFrame) -> pd.DataFrame:
+    """Rows with a known label. Refresh rows are left out: they exist for the run date only."""
+    return features[features["y_rate"].notna() & features["kind"].isin(["release", "month_end"])]
+
+
+def period(features: pd.DataFrame, n_quarters: int, end: str | None = None) -> list[str]:
+    """The last n target quarters with a label, up to `end`."""
+    quarters = [q for q in sorted(labelled_rows(features)["target_quarter"].unique()) if end is None or q <= end]
+    return quarters[-n_quarters:]
+
+
+def training_rows(features: pd.DataFrame, quarter: str) -> pd.DataFrame:
+    """Labelled rows from before the first forecast date of `quarter`."""
+    rows = labelled_rows(features)
+    cutoff = rows.loc[rows["target_quarter"] == quarter, "as_of"].min()
+    return rows[rows["as_of"] < cutoff]
+
+
+def backtest(features: pd.DataFrame, recipe: dict, quarters: list[str]) -> pd.DataFrame:
+    """Test rows with the forecast of every member (pred_<member>) and of the model (pred_rate)."""
+    rows, parts = labelled_rows(features), []
+    for quarter in quarters:
+        train = training_rows(features, quarter)
+        if len(train) < MIN_TRAINING_ROWS:
+            continue
+        test = rows[rows["target_quarter"] == quarter].copy()
+        members = fit_model(train, recipe).member_forecasts(test)
+        parts.append(test.join(members.add_prefix("pred_")).assign(pred_rate=members.mean(axis=1)))
+    if not parts:
+        raise ValueError("no test quarter with enough training data")
+    return pd.concat(parts, ignore_index=True)
+
+
+# --- Metrics ----------------------------------------------------------------------------------------
 
 
 def days_bucket(days: int) -> str:
-    for lo, hi in DAYS_SINCE_RELEASE_BUCKETS:
-        if lo <= days <= hi:
-            return f"{lo}–{min(hi, 999)}+" if hi == 9999 else f"{lo}–{hi}"
-    return "unknown"
+    return next(name for name, (low, high) in DAYS_BUCKETS.items() if low <= days <= high)
 
 
-def prepare_features(df: pd.DataFrame, feat_cols: list[str]) -> pd.DataFrame:
-    """Cast categorical columns and select feature columns."""
-    cat_cols = ["gender", "nationality", "age_group", "status_t"]
-    out = df[feat_cols].copy()
-    for col in cat_cols:
-        if col in out.columns:
-            out[col] = out[col].astype("category")
-    return out
+def evaluate(rows: pd.DataFrame, groups: pd.Series, target_mae: float, forecast: str = "pred_rate") -> dict:
+    """MAE in pp: all segments, by reliability group (D9) and by days since the SAKE release (B4)."""
+    error = (rows["y_rate"] - rows[forecast]).abs()
+    by_group = error.groupby(rows["segment"].map(groups)).mean()
+    by_days = error.groupby(rows["days_since_release"].map(days_bucket)).mean()
+    all_a = float(by_group.get("all A", float("nan")))
+    return {
+        "mae_all_segments": float(error.mean()),
+        "mae_all_a_segments": all_a,
+        **{f"mae_{name.replace(' ', '_')}": float(value) for name, value in by_group.items() if name != "all A"},
+        **{f"mae_days_{name}": float(value) for name, value in by_days.items()},
+        "target_met": bool(all_a <= target_mae),
+    }
 
 
-def evaluate(rows: pd.DataFrame, predictions: np.ndarray, groups: pd.Series) -> dict:
-    """MAE on the rate by reliability group and by days_since_release bucket."""
-    rows = rows.copy()
-    rows["pred_y_yoy"] = predictions
-    rows["pred_rate"] = rows["rate_t3"] + rows["pred_y_yoy"]
-    rows["abs_err"] = (rows["y_rate"] - rows["pred_rate"]).abs()
-    rows["group"] = rows["segment"].map(groups)
-
-    result: dict = {}
-
-    # By reliability group (D10)
-    for grp, sub in rows.groupby("group"):
-        result[f"mae_{grp.replace(' ', '_')}"] = float(sub["abs_err"].mean())
-    result["mae_all"] = float(rows["abs_err"].mean())
-    result["mae_all_segments"] = result["mae_all"]  # alias used by print_metrics_table
-
-    # D10 target: 28 all-A segments, MAE <= 0.535
-    all_a = rows[rows["group"] == "all A"]
-    result["mae_all_a_segments"] = float(all_a["abs_err"].mean()) if len(all_a) else float("nan")
-    result["d10_target_met"] = bool(result["mae_all_a_segments"] <= 0.535)
-
-    # By days_since_release bucket
-    rows["bucket"] = rows["days_since_release"].apply(days_bucket)
-    for bucket, sub in rows.groupby("bucket"):
-        key = f"mae_days_{bucket.replace('–', '_').replace('+', 'plus')}"
-        result[key] = float(sub["abs_err"].mean())
-
-    return result
+def compare_models(features: pd.DataFrame, config: dict, groups: pd.Series) -> pd.DataFrame:
+    """B2, B4: every model and both baselines on the last 12 quarters and on the earlier period."""
+    n, target = config["backtest"]["quarters"], config["backtest"]["target_mae"]
+    recipe = make_recipe(config, feature_columns(features), served="average")  # contains every member
+    out = []
+    for end in (None, config["backtest"]["earlier_period_end"]):
+        quarters = period(features, n, end)
+        rows = backtest(features, recipe, quarters)
+        forecasts = {name: f"pred_{name}" for name in recipe["members"]} | {
+            "average": "pred_rate",
+            "seasonal naive": "rate_t3",
+            "persistence": "rate_t",
+        }
+        for name, column in forecasts.items():
+            out.append({"period": f"{quarters[0]}-{quarters[-1]}", "model": name} | evaluate(rows, groups, target, column))
+    return pd.DataFrame(out)
 
 
-def walk_forward_backtest(
-    features: pd.DataFrame, feat_cols: list[str], groups: pd.Series
-) -> tuple[dict, pd.DataFrame]:
-    """Walk-forward backtest over the last N_BACKTEST_QUARTERS target quarters.
+# --- Training run -----------------------------------------------------------------------------------
 
-    Returns (aggregated metrics dict, row-level predictions DataFrame).
-    No leakage: each training set includes only rows whose target quarter was released
-    *before* the first as_of of the test fold rows predicting that quarter.
+
+def gate(features: pd.DataFrame, candidate_mae: float, naive_mae: float, quarters: list[str], card: dict) -> Decision:
+    """Compare with the champion on the same rows (E2, D21).
+
+    The champion's recipe is backtested again on this feature version. Its stored MAE comes from other test quarters,
+    and the fitted champion itself has already seen most of the test quarters, so neither would be a fair comparison.
     """
-    import lightgbm as lgb
-
-    # Only labelled rows (y_rate is not NaN)
-    labelled = features[features["y_rate"].notna()].copy()
-
-    # Test on release + month_end rows (not refresh: those may not have a label)
-    testable = labelled[labelled["kind"].isin(["release", "month_end"])]
-
-    all_quarters = sorted(testable["target_quarter"].unique())
-    test_quarters = all_quarters[-N_BACKTEST_QUARTERS:]
-
-    all_preds: list[pd.DataFrame] = []
-    per_quarter_metrics: list[dict] = []
-
-    for q in test_quarters:
-        q_rows = testable[testable["target_quarter"] == q]
-        # Cutoff = the first as_of of rows predicting Q (the release date of quarter t = Q-1)
-        cutoff = q_rows["as_of"].min()
-        # Training: labelled rows whose target quarter was released strictly before the cutoff
-        # A target quarter is "released" when its as_of appears (the SAKE release row for that target)
-        train_rows = labelled[labelled["as_of"] < cutoff]
-        if len(train_rows) < 10:
-            continue
-
-        X_train = prepare_features(train_rows, feat_cols)
-        y_train = train_rows["y_yoy"].values
-
-        X_test = prepare_features(q_rows, feat_cols)
-
-        model = lgb.LGBMRegressor(**LGBM_PARAMS)
-        model.fit(X_train, y_train)
-        preds = model.predict(X_test)
-
-        q_df = q_rows.copy()
-        q_df["pred_y_yoy"] = preds
-        q_df["pred_rate"] = q_df["rate_t3"] + q_df["pred_y_yoy"]
-        all_preds.append(q_df)
-
-        q_metrics = evaluate(q_rows, preds, groups)
-        q_metrics["target_quarter"] = q
-        per_quarter_metrics.append(q_metrics)
-
-    if not all_preds:
-        raise ValueError("no test quarters with enough training data")
-
-    all_preds_df = pd.concat(all_preds, ignore_index=True)
-    # Aggregate metrics over all test quarters
-    agg_metrics = evaluate(
-        all_preds_df,
-        all_preds_df["pred_y_yoy"].values,
-        groups,
-    )
-    agg_metrics["n_test_quarters"] = len(per_quarter_metrics)
-    agg_metrics["test_quarters"] = test_quarters
-
-    return agg_metrics, all_preds_df
+    champion = read_champion()
+    if champion is None:
+        return decide(candidate_mae, naive_mae, None, card["label_quarters"], [])
+    rows = backtest(features, recipe_from_card(champion.card), quarters)
+    metrics = evaluate(rows, reliability_groups(labelled_rows(features)), card["config"]["backtest"]["target_mae"])
+    card["compared_with"] = {"version": champion.version, "mae_all_a_segments": metrics["mae_all_a_segments"]}
+    known = champion.card.get("label_quarters", [])
+    return decide(candidate_mae, naive_mae, metrics["mae_all_a_segments"], card["label_quarters"], known)
 
 
-def print_metrics_table(metrics: dict, baselines_df: pd.DataFrame) -> None:
-    """Print a human-readable comparison of model vs baselines."""
-    print("\n--- Backtest results (MAE on rate, pp) ---")
-    rows = []
-    for grp in ["all A", "some U", "mostly U", "all segments"]:
-        key = f"mae_{grp.replace(' ', '_')}"
-        model_mae = metrics.get(key, float("nan"))
-        sn_key = "MAE seasonal naive"
-        pers_key = "MAE persistence"
-        if grp in baselines_df.index:
-            sn = baselines_df.loc[grp, sn_key]
-            pers = baselines_df.loc[grp, pers_key]
-        else:
-            sn, pers = float("nan"), float("nan")
-        rows.append({"group": grp, "model": model_mae, "seasonal_naive": sn, "persistence": pers})
-    df = pd.DataFrame(rows).set_index("group")
-    df["vs_seasonal_naive_%"] = ((df["model"] / df["seasonal_naive"]) - 1) * 100
-    print(df.round(3).to_string())
-    print(f"\nD10 target (all A, MAE <= 0.535): {'MET' if metrics.get('d10_target_met') else 'NOT MET'}")
-    print(f"All-A MAE: {metrics.get('mae_all_a_segments', float('nan')):.3f} pp")
+def save_local(model: NowcastModel, card: dict, folder: Path, stamp: str = "") -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    suffix = f"_{stamp}" if stamp else ""
+    (folder / f"model{suffix}.pkl").write_bytes(pickle.dumps(model))
+    (folder / f"model_card{suffix}.json").write_text(json.dumps(card, indent=2, default=str))
 
 
-def save_model(model, model_card: dict, models_dir: Path) -> Path:
-    """Save model and model card to data/models/."""
-    import pickle
+def log_to_wandb(model: NowcastModel, card: dict, comparison: pd.DataFrame, rows: pd.DataFrame, decision: Decision) -> str:
+    """One W&B run with config, metrics, tables and the model; links the model to the registry."""
+    import wandb
 
-    models_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    model_path = models_dir / f"model_{stamp}.pkl"
-    card_path = models_dir / f"model_card_{stamp}.json"
-    with open(model_path, "wb") as f:
-        pickle.dump(model, f)
-    with open(card_path, "w") as f:
-        json.dump(model_card, f, indent=2, default=str)
-    return card_path
+    settings = wandb_settings()
+    config = card["config"] | {"feature_version": card["feature_version"], "git_commit": card["git_commit"]}
+    columns = ["segment", "target_quarter", "as_of", "kind", "days_since_release", "y_rate", "pred_rate", "rate_t3"]
+    with wandb.init(entity=settings["entity"], project=settings["project"], job_type="train", config=config) as run:
+        run.log(card["backtest_metrics"])
+        run.log({"model_comparison": wandb.Table(dataframe=comparison)})
+        run.log({"backtest_predictions": wandb.Table(dataframe=rows[columns].astype({"as_of": str}))})
+
+        artifact = wandb.Artifact(COLLECTION, type="model", description="Swiss unemployment nowcast", metadata=card)
+        with tempfile.TemporaryDirectory() as folder:
+            save_local(model, card, Path(folder))
+            artifact.add_dir(folder)
+            run.log_artifact(artifact)
+            artifact.wait()
+        run.link_artifact(artifact, REGISTRY_PATH, aliases=["latest", *(["champion"] if decision.promote else [])])
+        run.summary.update({"promoted": decision.promote, "promotion_reason": decision.reason})
+        return run.url
 
 
 def run(offline: bool = False, feature_version: str | None = None, no_wandb: bool = False) -> dict:
-    """Full training run: backtest, final model, optional W&B logging."""
-    import lightgbm as lgb
-
     load_env()
+    use_wandb = not (offline or no_wandb)
+    if use_wandb and not os.getenv("WANDB_API_KEY"):
+        raise RuntimeError("WANDB_API_KEY is not set. Use --no-wandb to train without logging.")
+    config = load_config()
     store = get_store(offline)
 
-    # 1 · Load features
+    # 1 · Features
     features = load_features(store, feature_version)
     manifest = load_manifest(store, feature_version)
-    version = manifest.get("version", feature_version or "unknown")
-    print(f"feature version: {version}  created: {manifest.get('created')}  git: {manifest.get('git_commit')}")
-    print(f"rows: {len(features):,}  kinds: {features['kind'].value_counts().to_dict()}")
-
-    # 2 · Feature and segment setup
-    feat_cols = feature_columns(features)
-    labelled = features[features["y_rate"].notna()]
+    labelled = labelled_rows(features)
     groups = reliability_groups(labelled)
+    print(f"feature version {manifest['version']} (git {manifest.get('git_commit')}), {len(features):,} rows")
 
-    # Baseline table (last N_BACKTEST_QUARTERS) for comparison
-    testable = labelled[labelled["kind"].isin(["release", "month_end"])]
-    all_quarters = sorted(testable["target_quarter"].unique())
-    test_quarters = all_quarters[-N_BACKTEST_QUARTERS:]
-    test_rows = testable[testable["target_quarter"].isin(test_quarters)]
-    baselines_df = baseline_table(test_rows, groups)
+    # 2 · Compare the models on both periods (B2, B4)
+    comparison = compare_models(features, config, groups)
+    print("\nMAE in percentage points:")
+    print(comparison.drop(columns="target_met").round(3).to_string(index=False))
 
-    # 3 · Walk-forward backtest
-    print("\nRunning walk-forward backtest...")
-    backtest_metrics, preds_df = walk_forward_backtest(features, feat_cols, groups)
-    print_metrics_table(backtest_metrics, baselines_df)
+    # 3 · Backtest of the served model
+    recipe = make_recipe(config, feature_columns(features))
+    quarters = period(features, config["backtest"]["quarters"])
+    rows = backtest(features, recipe, quarters)
+    metrics = evaluate(rows, groups, config["backtest"]["target_mae"])
+    naive = evaluate(rows, groups, config["backtest"]["target_mae"], "rate_t3")
+    print(f"\nserved model: {recipe['name']}, MAE {metrics['mae_all_a_segments']:.3f} on the reliable segments")
+    print(f"target {config['backtest']['target_mae']} (D10): {'met' if metrics['target_met'] else 'not met'}")
 
     # 4 · Final model on all labelled rows
-    print("\nFitting final model on all labelled rows...")
-    X_all = prepare_features(labelled, feat_cols)
-    y_all = labelled["y_yoy"].values
-    final_model = lgb.LGBMRegressor(**LGBM_PARAMS)
-    final_model.fit(X_all, y_all)
-
-    # 5 · Model card
-    label_quarters = sorted(labelled["target_quarter"].unique().tolist())
-    model_card = {
-        "feature_version": version,
+    model = fit_model(labelled, recipe)
+    card = {
+        "feature_version": manifest["version"],
         "run_date": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit(),
-        "params": LGBM_PARAMS,
-        "feature_columns": feat_cols,
-        "training_rows": int(len(labelled)),
-        "label_quarters": label_quarters,
-        "backtest_metrics": backtest_metrics,
-        "baselines": {
-            "seasonal_naive_mae_all_a": float(baselines_df.loc["all A", "MAE seasonal naive"])
-            if "all A" in baselines_df.index
-            else None,
-            "persistence_mae_all_a": float(baselines_df.loc["all A", "MAE persistence"])
-            if "all A" in baselines_df.index
-            else None,
-        },
-        "d10_target_met": backtest_metrics.get("d10_target_met"),
+        "config": config,
+        "recipe": recipe,
+        "training_rows": len(labelled),
+        "label_quarters": sorted(labelled["target_quarter"].unique().tolist()),
+        "test_quarters": quarters,
+        "backtest_metrics": metrics,
+        "segment_mae": (rows["y_rate"] - rows["pred_rate"]).abs().groupby(rows["segment"]).mean().round(4).to_dict(),
+        "baselines": baseline_table(rows, groups)[["MAE seasonal naive", "MAE persistence"]].to_dict("index"),
     }
 
-    # Save locally
-    models_dir = ROOT / "data" / "models"
-    card_path = save_model(final_model, model_card, models_dir)
-    print(f"\nModel card saved to {card_path}")
-
-    # 6 · W&B logging (skip if --no-wandb or no key)
-    wandb_api_key = os.getenv("WANDB_API_KEY")
-    use_wandb = not no_wandb and wandb_api_key
-    promoted = False
-    promotion_reason = "--no-wandb or no key"
-
+    # 5 · Save, log, promote
+    save_local(model, card, LOCAL_MODELS, datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ"))
     if use_wandb:
-        promoted, promotion_reason = _wandb_log(final_model, model_card, backtest_metrics, baselines_df, preds_df, version)
+        decision = gate(features, metrics["mae_all_a_segments"], naive["mae_all_a_segments"], quarters, card)
+        url = log_to_wandb(model, card, comparison, rows, decision)
+        mark_trained(store, manifest)  # from now on this SAKE release counts as trained (D22)
+        print(f"\nW&B run: {url}\npromoted: {decision.promote}, {decision.reason}")
+        card |= {"promoted": decision.promote, "promotion_reason": decision.reason}
     else:
-        print(f"\nSkipping W&B (no_wandb={no_wandb}, key={'set' if wandb_api_key else 'not set'})")
-
-    model_card["promoted"] = promoted
-    model_card["promotion_reason"] = promotion_reason
-    return model_card
-
-
-def _wandb_log(
-    model, model_card: dict, backtest_metrics: dict, baselines_df: pd.DataFrame, preds_df: pd.DataFrame, version: str
-) -> tuple[bool, str]:
-    """Log run, model and optionally promote champion to W&B registry."""
-    import pickle
-    import tempfile
-
-    import wandb
-
-    promoted = False
-    promotion_reason = "not promoted"
-
-    with wandb.init(
-        entity=WANDB_ENTITY, project=WANDB_PROJECT, job_type="train", config=model_card["params"] | {"feature_version": version}
-    ) as run:
-        # Log scalar metrics
-        wandb.log(backtest_metrics)
-
-        # Log baseline comparison table
-        bl_table = wandb.Table(dataframe=baselines_df.reset_index())
-        wandb.log({"baselines": bl_table})
-
-        # Log prediction rows (sample to keep artifact small)
-        pred_cols = ["segment", "target_quarter", "as_of", "kind", "days_since_release", "y_rate", "pred_rate", "rate_t3"]
-        available_pred_cols = [c for c in pred_cols if c in preds_df.columns]
-        preds_table = wandb.Table(dataframe=preds_df[available_pred_cols].head(500))
-        wandb.log({"backtest_predictions": preds_table})
-
-        # Save model artifact
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmpdir_path = Path(tmpdir)
-            model_path = tmpdir_path / "model.pkl"
-            card_path = tmpdir_path / "model_card.json"
-            with open(model_path, "wb") as f:
-                pickle.dump(model, f)
-            with open(card_path, "w") as f:
-                json.dump(model_card, f, indent=2, default=str)
-
-            artifact = wandb.Artifact(
-                name="unemployment-nowcast",
-                type="model",
-                description="Pooled LightGBM for Swiss ILO unemployment nowcast",
-                metadata=model_card,
-            )
-            artifact.add_file(str(model_path), name="model.pkl")
-            artifact.add_file(str(card_path), name="model_card.json")
-            run.log_artifact(artifact)
-            artifact.wait()
-
-            # Champion promotion: promote if no champion exists or new MAE < champion MAE
-            new_mae = model_card["backtest_metrics"].get("mae_all_a_segments", float("inf"))
-            champion_mae = _read_champion_mae()
-
-            registry_path = f"wandb-registry-model/{WANDB_REGISTRY_COLLECTION}"
-            if new_mae < champion_mae:
-                run.link_artifact(artifact, registry_path, aliases=["latest", "champion"])
-                promoted = True
-                promotion_reason = f"new MAE {new_mae:.4f} < champion MAE {champion_mae:.4f}"
-            else:
-                run.link_artifact(artifact, registry_path, aliases=["latest"])
-                promotion_reason = f"not promoted: new MAE {new_mae:.4f} >= champion MAE {champion_mae:.4f}"
-
-        run.summary["promoted"] = promoted
-        run.summary["promotion_reason"] = promotion_reason
-        wandb_url = run.url
-
-    print(f"W&B run: {wandb_url}")
-    print(f"Promotion: {promotion_reason}")
-    return promoted, promotion_reason
-
-
-def _read_champion_mae() -> float:
-    """Read the current champion's all-A MAE from the W&B registry.
-
-    Fetches the artifact directly by alias so the registry path and alias are
-    resolved in one API call. Returns inf when no champion exists yet; raises
-    on any other error (auth, network) so problems are visible immediately.
-    """
-    import wandb
-
-    # Pin the entity: without it the API uses the account's default team, which may be in another org
-    api = wandb.Api(overrides={"entity": WANDB_ENTITY})
-    path = f"{WANDB_ORG}/wandb-registry-model/{WANDB_REGISTRY_COLLECTION}:champion"
-    try:
-        art = api.artifact(path)
-    except wandb.errors.CommError as exc:
-        msg = str(exc).lower()
-        if "not found" in msg or "does not exist" in msg:
-            return float("inf")  # collection or alias does not exist yet
-        raise  # auth / network errors propagate loudly
-    champ_backtest = (art.metadata or {}).get("backtest_metrics", {})
-    return float(champ_backtest.get("mae_all_a_segments", float("inf")))
+        print("\nmodel saved in data/models/, not logged to W&B")
+    return card
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--offline", action="store_true", help="use local data/ feature store")
-    parser.add_argument("--feature-version", metavar="V", help="feature version to load (default: latest)")
-    parser.add_argument("--no-wandb", action="store_true", help="skip W&B logging, write to data/models/ only")
+    parser.add_argument("--offline", action="store_true", help="local feature store, no W&B")
+    parser.add_argument("--feature-version", default=None, help="feature version to train on (default: latest)")
+    parser.add_argument("--no-wandb", action="store_true", help="skip W&B and the registry")
     args = parser.parse_args()
     run(offline=args.offline, feature_version=args.feature_version, no_wandb=args.no_wandb)
 

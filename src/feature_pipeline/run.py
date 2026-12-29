@@ -1,7 +1,7 @@
 """Feature pipeline: pull, store raw, parse, validate, build features, check, store a new version.
 
 uv run python -m src.feature_pipeline.run             # live, writes to GCS if GCS_BUCKET is set
-uv run python -m src.feature_pipeline.run --offline   # snapshots of notebook 01, writes to data/
+uv run python -m src.feature_pipeline.run --offline   # snapshots in tests/fixtures/, writes to data/
 """
 
 import argparse
@@ -13,7 +13,7 @@ from src.common.feature_store import LABEL_COLUMNS, write_version
 from src.common.storage import get_store
 from src.feature_pipeline import config as cfg
 from src.feature_pipeline.features import backfill, check_features, feature_columns
-from src.feature_pipeline.pull_log import is_new_sake_release, record_pulls
+from src.feature_pipeline.pull_log import needs_training, record_pulls
 from src.feature_pipeline.sources import (
     parse_lik,
     parse_sake,
@@ -36,7 +36,7 @@ def run(offline: bool = False) -> str:
     pulls = pull_all(offline)
     raw_stamp = cfg.SNAPSHOT_DATE if offline else now.strftime("%Y-%m-%dT%H%M%SZ")
     log, this_run = record_pulls(store, pulls, raw_stamp)
-    new_sake = is_new_sake_release(this_run)
+    new_sake = needs_training(store, this_run)  # D22: stays true until a model was trained on this release
     for _, row in this_run.iterrows():
         print(f"  {row['source']:4}  latest {row['latest_period']:10}  new: {row['is_new']:5}  {row['file']}")
 
@@ -85,7 +85,7 @@ def run(offline: bool = False) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--offline", action="store_true", help="use the snapshots of notebook 01 and write to data/")
+    parser.add_argument("--offline", action="store_true", help="use the snapshots in tests/fixtures/ and write to data/")
     run(offline=parser.parse_args().offline)
 
 
