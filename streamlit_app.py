@@ -380,7 +380,7 @@ def main() -> None:
     newest = history[history["run"] == history["run"].max()].copy()
     first = newest.iloc[0]
     quarter = first["target_quarter"]
-    with st.container(key="intro", width=920):
+    with st.container(key="intro"):
         st.markdown(
             "Unemployment does not hit everyone equally: it depends on age, nationality and gender. Official figures show this "
             "only about seven weeks after a quarter has ended. This page **estimates the rates before they are published**, so "
