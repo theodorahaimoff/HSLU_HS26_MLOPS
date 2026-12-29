@@ -20,10 +20,15 @@ Each entry names the review label it answers, so `docs/ms2_summary.pdf` can refe
 | D13 | 2026-11-02 | Batch inference with a Streamlit UI; no FastAPI service | E3 |
 | D14 | 2026-11-02 | Validate structure and plausible value ranges of every pull before building features | data quality |
 | D15 | 2026-12-02 | `days_since_release` is an audit column only, not a model feature | B1 |
-| D16 | 2026-12-02 | Hierarchical reconciliation: not yet, planned MS4 | B3 |
+| D16 | 2026-12-02 | No hierarchical reconciliation; the app says that groups may not add up | B3 |
 | D17 | 2026-12-02 | WEA publication lag from pull log: not yet, `WEA_LAG_DAYS` kept for now | E2 |
 | D18 | 2026-12-02 | Vintage-aware backfill: not yet, current backfill uses newest WEA/LIK file | E3 |
 | D19 | 2026-12-02 | SAKE before 2010 not fully comparable; keep 2010Q1 scope | B4 |
+| D20 | 2026-12-29 | Serve the average of two models: with and without WEA and inflation | MS3 B2, B3, B4 |
+| D21 | 2026-12-29 | Promotion gate: same rows, better than the naive baseline, no worse than the champion | MS3 E2 |
+| D22 | 2026-12-29 | Retraining stays due until a model was trained on the current SAKE file | MS3 E1 |
+| D23 | 2026-12-29 | Monitoring history on GCS; drift warns, but does not retrain | MS3 E4 |
+| D24 | 2026-12-29 | Cloud Run with keyless login, candidate revision and smoke test | MS4 |
 
 ---
 
@@ -230,7 +235,9 @@ Window: the last 12 target quarters, 2023Q3–2026Q2, the same window as the wal
 
 ## D16 · Hierarchical reconciliation (B3 / MS3 scope)
 
-**Decision.** Not yet. The 45 series are forecast independently. SAKE publishes rates, not counts, so the standard reconciliation constraint (sub-group counts sum to the total) cannot be applied directly. A rate-level reconciliation requires either count proxies or a specialised method (e.g., MinT on rates). Planned for MS4 if the independent forecasts show large cross-segment inconsistencies.
+**Decision.** Not yet. The 45 series are forecast independently. SAKE publishes rates, not counts, so the standard reconciliation constraint (sub-group counts sum to the total) cannot be applied directly. A rate-level reconciliation requires either count proxies or a specialised method (e.g., MinT on rates). 
+
+**Update 2026-12-29.** Not done in MS4. The editorial summary of MS2 rates a note in the UI as enough; the app shows it on every page.
 
 ## D17 · WEA publication lag from the pull log (E2)
 
@@ -252,3 +259,73 @@ Window: the last 12 target quarters, 2023Q3–2026Q2, the same window as the wal
 
 **Decision.** Keep the scope at 2010Q1 as set in D7. No code change needed. Using the 5 pre-2010 series would create an unbalanced panel and complicate the pooled model for at most 76 extra training rows; the gain is negligible. The claim in an earlier version of this entry ("back to 2003Q1") was wrong; the actual earliest quarterly value is 1991-Q1 for the national total and gender-total series.
 
+## D20 · Which model is served
+
+**Context.** Reviewer B (MS3) removed the WEA and inflation features and got a lower error in the last 12 quarters, but a higher one in the 12 quarters before. Both results were reproduced.
+
+**Comparison.** MAE in pp on the 28 reliable segments, `uv run python -m src.training_pipeline.train --offline`, snapshot of 2026-10-15:
+
+| Model | 2023Q3–2026Q2 | 2020Q4–2023Q3 |
+|---|---|---|
+| With WEA and inflation | 0.543 | **0.634** |
+| Without WEA and inflation | **0.478** | 0.726 |
+| Average of both forecasts | 0.498 | 0.665 |
+| Seasonal naive | 0.630 | 0.952 |
+| Persistence | 0.672 | 0.727 |
+
+**Decision.** The served forecast is the mean of the two models (`served_model` in `config/training.toml`). Both forecasts are stored next to it in every forecast row.
+
+**Why.** WEA and inflation helped in the turbulent years after 2020 and hurt in the calm ones since. Nobody knows which kind of quarter comes next. The average is never the worst of the three, meets the target (D10) in the last 12 quarters, beats both baselines in both periods, and still reacts to new weekly data.
+
+**Limits.**
+- The average was tried after seeing the results of the two models, so its numbers are slightly optimistic. The realised error of the next releases (D23) is the fair test.
+- The forecast does not get more accurate during a quarter (B4): over all 45 segments the MAE is 0.687 in the first 30 days after a release, 0.688 at 31 to 60 days and 0.687 later. The daily refresh keeps the estimate current, but not better. The README and the app say so.
+- WEA and inflation are the same for all 45 segments on a date and there are only about 60 labelled quarters, so the model with these features can recognise single quarters instead of learning a relation.
+
+**Alternatives considered.**
+
+| Option | Why not |
+|---|---|
+| Only the model without WEA and inflation | Best in calm years, but the forecast would only change once a quarter, and it was clearly worse after 2020 |
+| Only the model with them (MS3) | Misses the target |
+
+## D21 · Promotion gate
+
+**Context.** The new MAE was compared with the MAE stored with the champion, which was measured on another feature version and other test quarters (E2).
+
+**Decision.** `src/training_pipeline/promotion.py`, all errors on the same backtest rows:
+1. The new model must beat the seasonal naive baseline.
+2. It must not be worse than the champion.
+3. With the same error, it is promoted only if it was trained on a quarter the champion does not know. This is the normal retrain after a release.
+
+**How the champion is scored.** Its recipe (parameters and feature columns, from the model card) is backtested again on the new feature version. The fitted champion itself is not scored on the test quarters, because it was trained on most of them and would look better than it is.
+
+**Errors.** Only "not found" counts as "no champion". Login and network errors stop the run, and a champion whose card cannot be read is an error, not an infinite MAE.
+
+## D22 · When a retraining is due
+
+**Context.** The trigger was "this SAKE file is not in the pull log yet". The pull log is written before the validation. If that run or its training job failed, the next run saw a known file and the retraining was lost without a message.
+
+**Decision.** The training pipeline writes the hash of the SAKE file it was trained on to `training/last_trained.json`. The feature pipeline asks for a training as long as the current file has another hash. Forcing a training (`force_train`) is still possible.
+
+## D23 · Monitoring
+
+**Decision.** After every inference run, `src/inference_pipeline/monitor.py` stores a report in the bucket (`monitoring/`):
+
+| Check | Compared | Available |
+|---|---|---|
+| Input drift | WEA and inflation of today with the training data, z-score, DRIFT above 3 | daily |
+| Stability | Forecasts of this run with the previous run, same target quarter | daily |
+| Realised error | Last forecast for a quarter with the official rate | after each SAKE release |
+
+DRIFT opens a GitHub issue and shows a warning in the app. It does not start a retraining: without new labels the new model would be the same (D4).
+
+**Change from MS3.** The stability check compared `rate_t3`, a published value that cannot change between two releases, so it was always 0. It now compares the forecasts.
+
+## D24 · Deployment
+
+**Decision.** The Streamlit app runs on Cloud Run (`deploy.yml`): test, build, push, deploy a candidate without traffic, smoke test, switch. The smoke test checks that the app answers, that the newest forecasts come from the current champion, and that the page renders with the real data.
+
+**Access.** GitHub logs in to Google Cloud without a key file (Workload Identity Federation, limited to this repository). Three service accounts: the pipelines may write to the bucket, the deployer may push images and deploy, the app may only read. Setup: `scripts/setup_gcp.sh`.
+
+**Cost.** No minimum instance, so an idle app costs nothing. The price is a cold start of some seconds after a quiet night. At most two instances, which caps the bill.
