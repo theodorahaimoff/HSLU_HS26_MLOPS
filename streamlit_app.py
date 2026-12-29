@@ -21,13 +21,24 @@ QUARTERS_SHOWN = 12
 GENDER = {"Total": "All", "Frauen": "Women", "Männer": "Men"}
 NATIONALITY = {"Total": "All", "Schweizer und Schweizerinnen": "Swiss", "Ausländer and Ausländerinnen": "Foreign"}
 MONTHS = {"1": "January to March", "2": "April to June", "3": "July to September", "4": "October to December"}
+SUDDEN_EVENTS = (
+    "The estimates assume that the economy develops in a similar way as in past years. After a sudden shock, such as a pandemic, "
+    "a war or a political crisis, they can be clearly wrong until its effects show up in the data."
+)
 INPUTS = {"z_wea_13w": "Economic activity", "z_lik_latest": "Inflation"}
 
 RED, BLUE, DARK = "#c8374a", "#4f6d8f", "#1f2430"
 PLAIN_AXIS = {"domain": False, "ticks": False, "labelFontSize": 13, "labelColor": "#4a5262"}
 
 st.set_page_config(page_title="Swiss Unemployment Nowcast", page_icon="📊", layout="wide")
-st.html("<style>.stMainBlockContainer {max-width: 1180px; padding-top: 3rem;}</style>")
+st.html(
+    "<style>"
+    ".stMainBlockContainer {max-width: 1520px; padding: 3.5rem clamp(1rem, 3vw, 3rem) 5rem;}"
+    ".stTabs [role=tab] p {font-size: 1.05rem;}"
+    ".st-key-question p {font-size: 1.6rem; font-weight: 600; line-height: 1.3;}"
+    ".st-key-intro p {font-size: 1.08rem; line-height: 1.65;}"
+    "</style>"
+)
 
 
 # --- Data and wording -------------------------------------------------------------------------------
@@ -135,13 +146,18 @@ def rate_chart(rates: pd.DataFrame, row: pd.Series) -> alt.LayerChart:
     title = alt.Chart(estimate).mark_text(text="Estimate", fontSize=12, **header).encode(x=x, y=alt.value(8))
     number = alt.Chart(estimate).mark_text(fontSize=16, **header).encode(x=x, y=alt.value(24), text="label:N")
     layers = alt.layer(background, line, points, last, dashes, spread, dot, title, number)
-    return layers.properties(height=340, padding={"right": 12}).configure_view(stroke=None, fill="#fafbfc")
+    return layers.properties(height=420, padding={"right": 12}).configure_view(stroke=None, fill="#fafbfc")
 
 
 def show_group(newest: pd.DataFrame, rates: pd.DataFrame) -> None:
-    panel, result = st.columns([3, 7], gap="large")
-    with panel, st.container(border=True):
-        row = choose_group(newest)
+    st.space("small")
+    panel, result = st.columns([3, 8], gap="xlarge")
+    with panel:
+        with st.container(border=True):
+            row = choose_group(newest)
+        st.space("small")
+        st.markdown("**Good to know**")
+        st.caption(SUDDEN_EVENTS)
 
     national = national_row(newest)
     is_national = row["segment"] == national["segment"]
@@ -172,6 +188,7 @@ def show_group(newest: pd.DataFrame, rates: pd.DataFrame) -> None:
         if row["low_reliability"]:
             st.warning("Low reliability: the Federal Statistical Office flags the latest value of this group as uncertain.")
 
+        st.space("small")
         st.altair_chart(rate_chart(rates, row), width="stretch")
         note = f"Unemployment rate of the selected group: {name[0].lower() + name[1:]}."
         if pd.notna(row["typical_error"]):
@@ -218,6 +235,7 @@ def ranking_chart(groups: pd.DataFrame, national: float) -> alt.LayerChart:
 
 
 def show_comparison(newest: pd.DataFrame) -> None:
+    st.space("small")
     national = national_row(newest)["forecast"]
     available = [name for name, fields in COMPARISONS.items() if len(groups_split_by(newest, fields))]
     if available:
@@ -292,6 +310,7 @@ def drift_chart(latest: pd.Series) -> alt.LayerChart:
 
 
 def show_reliability(newest: pd.DataFrame, monitoring: pd.DataFrame) -> None:
+    st.space("small")
     first = newest.iloc[0]
     st.subheader("How the estimates are made", anchor=False)
     st.markdown(
@@ -310,6 +329,7 @@ def show_reliability(newest: pd.DataFrame, monitoring: pd.DataFrame) -> None:
         "**What they are not:** a forecast of future quarters. During a quarter, new data keeps the estimate up to date, but in "
         "tests it did not make it more accurate."
     )
+    st.markdown(f"**When they can be wrong:** {SUDDEN_EVENTS[0].lower()}{SUDDEN_EVENTS[1:]}")
 
     if len(monitoring):
         latest = monitoring.sort_values("run").iloc[-1]
@@ -351,18 +371,21 @@ def show_reliability(newest: pd.DataFrame, monitoring: pd.DataFrame) -> None:
 
 def main() -> None:
     history, rates, monitoring = load_data()
-    st.title("Who is most affected by unemployment in Switzerland?", anchor=False)
+    st.title("Swiss Unemployment Nowcast", anchor=False)
+    with st.container(key="question"):
+        st.markdown(":primary[Who is most affected by unemployment in Switzerland?]")
     if history.empty:
         st.info("No estimates yet. Run the inference pipeline first.")
         st.stop()
     newest = history[history["run"] == history["run"].max()].copy()
     first = newest.iloc[0]
     quarter = first["target_quarter"]
-    st.markdown(
-        "Unemployment does not hit everyone equally: it depends on age, nationality and gender. Official figures show this "
-        "only about seven weeks after a quarter has ended. This page **estimates the rates before they are published**, so that "
-        "the most vulnerable groups become visible earlier."
-    )
+    with st.container(key="intro", width=920):
+        st.markdown(
+            "Unemployment does not hit everyone equally: it depends on age, nationality and gender. Official figures show this "
+            "only about seven weeks after a quarter has ended. This page **estimates the rates before they are published**, so "
+            "that the most vulnerable groups become visible earlier."
+        )
     st.caption(
         f"Current estimates: {quarter_label(quarter)} ({MONTHS[quarter[-1]]}) · updated {first['created_at']:%d.%m.%Y} · "
         f"model {first['model_version']}"
@@ -374,6 +397,7 @@ def main() -> None:
     if len(monitoring) and monitoring.sort_values("run")["status"].iloc[-1] == "DRIFT":
         st.warning("Estimates are less reliable at the moment: the economic data is far outside what the model was trained on.")
 
+    st.space("small")
     one, ranking, reliability = st.tabs(["Unemployment by group", "Most affected groups", "How reliable are the estimates?"])
     with one:
         show_group(newest, rates)
