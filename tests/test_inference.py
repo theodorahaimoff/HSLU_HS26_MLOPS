@@ -180,6 +180,15 @@ def test_app_shows_forecast_and_model_version(open_app, features):
     assert not page.warning
 
 
+def test_choosing_a_group_updates_name_and_numbers(open_app, features):
+    page = open_app()
+    assert page.subheader[0].value == "Everyone in Switzerland"
+    page.button_group[0].set_value("Women").run()
+    assert page.subheader[0].value == "Women"
+    women = newest_rows(features).set_index("segment").loc["seg_1", "rate_t3"] + 0.5
+    assert page.metric[0].value == f"{women:.1f} %"
+
+
 def test_app_warns(open_app):
     page = open_app(status="DRIFT", now=NOW, unreliable=True)
     warnings = " ".join(w.value for w in page.warning)
@@ -187,4 +196,4 @@ def test_app_warns(open_app):
 
 
 def test_app_without_forecasts(open_app):
-    assert "No forecasts yet" in open_app(with_data=False).info[0].value
+    assert "No estimates yet" in open_app(with_data=False).info[0].value
