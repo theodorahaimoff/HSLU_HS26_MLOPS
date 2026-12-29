@@ -1,6 +1,6 @@
 # Swiss Segmented Unemployment Rate Predictor
 
-**Live app:** [unemployment-nowcast](https://unemployment-nowcast-qys6j7a5oq-oa.a.run.app) · **Video pitch (3 min):** _link follows_
+**Live app:** [unemployment-nowcast](https://swiss-unemployment-nowcast.web.app) · **Video pitch (3 min):** _link follows_
 
 MLOps HS26 semester project (P04) — Hochschule Luzern
 
