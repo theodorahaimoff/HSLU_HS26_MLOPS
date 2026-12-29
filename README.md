@@ -56,20 +56,28 @@ flowchart LR
 | SECO Weekly Economic Activity (WEA), series `seco_wwa` | Nowcast feature | Weekly | CSV from SECO, no key |
 | BFS consumer price index (LIK), year-on-year inflation `VVP` | Nowcast feature | Monthly | SNB data portal, cube `plkopr`, CSV, no key |
 
-**Scope.** SAKE from 2010Q1, the first quarter with the full gender × nationality × age breakdown. The 65+ age group
-is excluded. This gives the national total plus 44 segments, with no missing values.
+### Scope
 
-**How it stays live.** SAKE changes once a quarter, so the estimate is a nowcast: it covers
-a quarter whose official figure is not published yet, not a future period. New WEA values arrive
+The project uses SAKE data from 2010Q1 on, because that is the first quarter with the full breakdown by gender,
+nationality and age. The 65+ age group is excluded. This gives the national total plus 44 segments, with no missing values.
+
+### How it stays live
+
+SAKE changes once a quarter, so the estimate is a nowcast. It covers a quarter whose
+official figure is not published yet, not a future period. New WEA values arrive
 weekly and new LIK values monthly, and each refreshes the features. A new SAKE release triggers retraining (D1, D4).
 The refresh keeps the estimate current, but in the backtest it did not make it more accurate during a quarter (D20).
 
-**Target.** The year-on-year change of the rate in the target quarter; the forecast is the same quarter last year
-plus the predicted change, because SAKE is not seasonally adjusted (D6). Success target: at least 15 % lower MAE than
-the seasonal-naive baseline on the 28 reliable segments, i.e. at most 0.535 pp (D10).
+### Target
 
-**Model.** The mean of two pooled LightGBM models, one with and one without WEA and inflation (D20). Walk-forward
-backtest, MAE in pp on the 28 reliable segments, snapshot of 2026-10-15:
+The model predicts how much the rate changes compared with the same quarter of the previous year. The forecast is last
+year's rate plus this change, because SAKE is not seasonally adjusted (D6). The goal was an MAE at least 15 % lower than
+the seasonal-naive baseline on the 28 reliable segments, which means at most 0.535 pp (D10).
+
+### Model
+
+The forecast is the average of two LightGBM models, one with and one without WEA and inflation (D20). The table shows
+the MAE in pp on the 28 reliable segments, from a walk-forward backtest on the snapshot of 2026-10-15:
 
 | Model | 2023Q3–2026Q2 | 2020Q4–2023Q3 |
 |---|---|---|
@@ -79,7 +87,9 @@ backtest, MAE in pp on the 28 reliable segments, snapshot of 2026-10-15:
 | Seasonal naive | 0.630 | 0.952 |
 | Persistence | 0.672 | 0.727 |
 
-**Change from the MS1 proposal.** The proposal used SAKE with a quarterly CPI covariate only. After the MS1 reviews
+### Change from the MS1 proposal
+
+The proposal used SAKE with a quarterly CPI covariate only. After the MS1 reviews
 (editorial point E1) WEA was added and CPI switched to monthly LIK. See [`docs/decisions.md`](docs/decisions.md).
 
 ## Feature store
@@ -143,7 +153,9 @@ uv run python -m src.inference_pipeline.monitor --offline    #     drift and sta
 uv run streamlit run streamlit_app.py                        # 4 · app on http://localhost:8501
 ```
 
-**With the live sources**, leave out `--offline`. Copy `.env.example` to `.env`, fill in `GCS_BUCKET` and
+### With the live sources
+
+Leave out `--offline`. Copy `.env.example` to `.env`, fill in `GCS_BUCKET` and
 `WANDB_API_KEY`, and log in once with `gcloud auth application-default login`. More commands:
 
 ```bash
@@ -153,7 +165,9 @@ uv run python -m src.training_pipeline.wea_revision          # effect of a WEA r
 
 Settings of the training are in [`config/training.toml`](config/training.toml) and are logged with every run.
 
-**Docker**: three images from one Dockerfile, non-root, without credentials.
+### Docker
+
+There are three images from one Dockerfile. They run as a non-root user and contain no credentials.
 
 ```bash
 docker build -t unemployment-features .                      # feature pipeline
@@ -178,7 +192,7 @@ docker run --rm -p 8080:8080 unemployment-ui                 # empty until GCS_B
 GitHub logs in to Google Cloud without a key (D24, one-time setup in [`scripts/setup_gcp.sh`](scripts/setup_gcp.sh)).
 The secrets `GCS_BUCKET` and `WANDB_API_KEY` are GitHub repository secrets, never in the repository.
 
-**Roll back**
+### Roll back
 
 ```bash
 # Bad app version: all traffic back to the previous revision

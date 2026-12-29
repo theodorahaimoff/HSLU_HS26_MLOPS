@@ -35,20 +35,26 @@ points are in the milestone summaries in this folder. Review labels inside D1–
 
 ## D1 · Nowcast design
 
-**Context.** SAKE (BFS Labour Force Survey) is released quarterly and adds one value per series per quarter, about 3,000 rows in total. Before MS4 the pipeline would see at most one new release, so the ingest → retrain → monitor loop could barely be shown (editorial point E1).
+### Context
 
-**Decision.** The target stays the quarter-ahead ILO unemployment rate for the national total and 44 segments. Weekly and monthly indicators are added as features, so new data reaches the feature store every week and the forecast is refreshed between SAKE releases.
+SAKE (BFS Labour Force Survey) is released quarterly and adds one value per series per quarter, about 3,000 rows in total. Before MS4 the pipeline would see at most one new release, so the ingest → retrain → monitor loop could barely be shown (editorial point E1).
 
-**Two cadences.**
+### Decision
+
+The target stays the quarter-ahead ILO unemployment rate for the national total and 44 segments. Weekly and monthly indicators are added as features, so new data reaches the feature store every week and the forecast is refreshed between SAKE releases.
+
+### Two cadences
 
 | Cadence | Trigger | What runs |
 |---------|---------|-----------|
 | Weekly / monthly | New WEA or LIK value | Feature pipeline, inference refresh, input drift check. The UI shows "forecast as of <date>" |
 | Quarterly | New SAKE release | Feature pipeline, retraining, evaluation, registry update |
 
-**Consequence.** True unemployment values still arrive once a quarter, so model accuracy can only be measured quarterly. Drift monitoring runs on the weekly inputs instead.
+### Consequence
 
-**Alternatives considered.**
+True unemployment values still arrive once a quarter, so model accuracy can only be measured quarterly. Drift monitoring runs on the weekly inputs instead.
+
+### Alternatives considered
 
 | Option | Why not |
 |--------|---------|
@@ -58,18 +64,25 @@ points are in the milestone summaries in this folder. Review labels inside D1–
 
 ## D2 · SECO Weekly Economic Activity (WEA)
 
-**What.** SECO's weekly index of economic activity, built from daily and weekly indicators and closely tied to GDP growth. A value of 1.0 means activity was 1 % above the same week a year earlier.
+### What
 
-**Source.** Machine-readable CSV published by SECO, no API key: `https://scheduler.swissdatas.ch/scheduled/wwa.csv`.
+SECO's weekly index of economic activity, built from daily and weekly indicators and closely tied to GDP growth. A value of 1.0 means activity was 1 % above the same week a year earlier.
 
-**Why.** Weekly updates (about 12 before MS4), official statistic, history back to 2005-01-03, which covers the backtest from 2010.
+### Source
 
-**Handling.**
+Machine-readable CSV published by SECO, no API key: `https://scheduler.swissdatas.ch/scheduled/wwa.csv`.
+
+### Why
+
+Weekly updates (about 12 before MS4), official statistic, history back to 2005-01-03, which covers the backtest from 2010.
+
+### Handling
+
 - The file holds two series. Use `structure == "seco_wwa"` only and ignore `seco_wwa_pre_covid`.
 - SECO labels WEA experimental and past values can be revised. Every pull is stored with its download date (see D5), so from now on each forecast can be traced to the WEA version it used. The backfill is built from the newest file, because past versions were not stored before the pipeline started (D7, limitation).
 - Observed: between the pulls of 15.10 and 25.10.2026 the 2026Q1 mean of WEA changed from −0.41 to −0.49. Revisions happen in practice, not only in theory.
 
-**Alternatives considered.**
+### Alternatives considered
 
 | Option | Why not |
 |--------|---------|
@@ -79,13 +92,19 @@ points are in the milestone summaries in this folder. Review labels inside D1–
 
 ## D3 · Monthly inflation instead of quarterly CPI
 
-**Decision.** Keep inflation as a covariate, as in the proposal, but ingest monthly year-on-year inflation instead of a quarterly CPI value.
+### Decision
 
-**Source.** SNB data portal, cube `plkopr`, CSV without API key: `https://data.snb.ch/api/cube/plkopr/data/csv/en`. It republishes the BFS consumer price index (LIK). The series `VVP` is the change vs. the same month a year earlier in %. The second line of the file holds the publication date, stored with every pull (D5).
+Keep inflation as a covariate, as in the proposal, but ingest monthly year-on-year inflation instead of a quarterly CPI value.
 
-**Why.** Monthly updates about 3 weeks after month end, history from 1921, no gaps since 2010. Keeps the proposal's covariate.
+### Source
 
-**Alternatives considered.**
+SNB data portal, cube `plkopr`, CSV without API key: `https://data.snb.ch/api/cube/plkopr/data/csv/en`. It republishes the BFS consumer price index (LIK). The series `VVP` is the change vs. the same month a year earlier in %. The second line of the file holds the publication date, stored with every pull (D5).
+
+### Why
+
+Monthly updates about 3 weeks after month end, history from 1921, no gaps since 2010. Keeps the proposal's covariate.
+
+### Alternatives considered
 
 | Option | Why not |
 |--------|---------|
@@ -93,33 +112,53 @@ points are in the milestone summaries in this folder. Review labels inside D1–
 | BFS LIK datasets per year on opendata.swiss | HTML and PDF only |
 | BFS table "CPI (december 2015=100), detailed results since 1982" | Last updated February 2021, old basket, `.xls` |
 
-**Note.** Inflation correlates with the unemployment level (−0.63 three quarters later), but hardly with its change, so part of the link is likely a shared trend. Its contribution is measured in D20.
+### Note
+
+Inflation correlates with the unemployment level (−0.63 three quarters later), but hardly with its change, so part of the link is likely a shared trend. Its contribution is measured in D20.
 
 ## D4 · Retraining cadence
 
-**Decision.** Retraining is triggered by a new SAKE release (new resource or changed hash → retrain → compare with the registered model). New WEA or LIK values only refresh inference. How the trigger works: D22; how the models are compared: D21.
+### Decision
 
-**Why.** Weekly retraining on unchanged quarterly labels produces identical models (editorial point E2).
+Retraining is triggered by a new SAKE release (new resource or changed hash → retrain → compare with the registered model). New WEA or LIK values only refresh inference. How the trigger works: D22; how the models are compared: D21.
+
+### Why
+
+Weekly retraining on unchanged quarterly labels produces identical models (editorial point E2).
 
 ## D5 · Download dates for every source
 
-**Decision.** Each ingested file is stored with its download date, and for SAKE also its release date. New SAKE releases are found by searching the BFS datasets in CKAN for the table number `ts-x-03.03.01.03a` (or the German title) and taking the newest CSV resource of the newest match, not by watching one fixed dataset name or file URL.
+### Decision
 
-**Why.** A new quarterly release may be published as a separate resource (review point A1), and WEA values can be revised (D2). Storing dates makes it clear which data version every forecast used, and lets features be built only from data available at each cutoff, so nothing from the future leaks into the backtest.
+Each ingested file is stored with its download date, and for SAKE also its release date. New SAKE releases are found by searching the BFS datasets in CKAN for the table number `ts-x-03.03.01.03a` (or the German title) and taking the newest CSV resource of the newest match, not by watching one fixed dataset name or file URL.
 
-**Incident (12–21.11.2026).** The first version looked the dataset up by its fixed CKAN name. The BFS creates a new dataset for every release (the August dataset was created on the Q2 release day, 18.08) and removes the old one, so from 12.11 the lookup returned 404 and every scheduled run failed before writing anything. The search by table number replaced the fixed name. Lesson: the release-detection risk named in A1 was real, and only the resource level had been made robust, not the dataset level.
+### Why
+
+A new quarterly release may be published as a separate resource (review point A1), and WEA values can be revised (D2). Storing dates makes it clear which data version every forecast used, and lets features be built only from data available at each cutoff, so nothing from the future leaks into the backtest.
+
+### Incident (12–21.11.2026)
+
+The first version looked the dataset up by its fixed CKAN name. The BFS creates a new dataset for every release (the August dataset was created on the Q2 release day, 18.08) and removes the old one, so from 12.11 the lookup returned 404 and every scheduled run failed before writing anything. The search by table number replaced the fixed name. Lesson: the release-detection risk named in A1 was real, and only the resource level had been made robust, not the dataset level.
 
 ## D6 · Target: year-on-year change
 
-**Context.** SAKE values are not seasonally adjusted: Q1 and Q3 lie about 0.3 pp above the yearly mean, Q2 and Q4 below (exploration, section 3). The quarter-to-quarter change mostly reflects the season.
+### Context
 
-**Decision.** The model predicts, per segment, the change of the rate in quarter t+1 against quarter t−3 (same quarter one year earlier). The forecast is the rate in t−3 plus the predicted change. MAE is measured on the rate.
+SAKE values are not seasonally adjusted: Q1 and Q3 lie about 0.3 pp above the yearly mean, Q2 and Q4 below (exploration, section 3). The quarter-to-quarter change mostly reflects the season.
 
-**Why.** WEA and inflation correlate clearly with the year-on-year change (WEA −0.66 two quarters back, inflation −0.50 in the same quarter), but hardly with the quarter-to-quarter change. A prediction of zero equals the seasonal-naive baseline, so the model learns a correction to it. The latest year-on-year change is a feature, so the persistence information stays available.
+### Decision
+
+The model predicts, per segment, the change of the rate in quarter t+1 against quarter t−3 (same quarter one year earlier). The forecast is the rate in t−3 plus the predicted change. MAE is measured on the rate.
+
+### Why
+
+WEA and inflation correlate clearly with the year-on-year change (WEA −0.66 two quarters back, inflation −0.50 in the same quarter), but hardly with the quarter-to-quarter change. A prediction of zero equals the seasonal-naive baseline, so the model learns a correction to it. The latest year-on-year change is a feature, so the persistence information stays available.
 
 ## D7 · Features as of the release date
 
-**Decision.** One feature row per segment and target quarter t+1, computed as of the release date of quarter t (historically quarter end + 49 days, from now on the CSV `issued` date). Each row stores this `as_of` date.
+### Decision
+
+One feature row per segment and target quarter t+1, computed as of the release date of quarter t (historically quarter end + 49 days, from now on the CSV `issued` date). Each row stores this `as_of` date.
 
 | Group | Features |
 |-------|----------|
@@ -130,32 +169,49 @@ points are in the milestone summaries in this folder. Review labels inside D1–
 
 Between SAKE releases, the weekly and monthly refresh recomputes the WEA and inflation features as of the refresh date.
 
-**Limitation.** Only the current version of each source is available, not past versions. If SECO, the SNB or the BFS revised older values, the backtest uses the corrected numbers. From now on every pull is stored with its date (D5).
+### Limitation
 
-**Open: the WEA lag.** The 24 days were set from two pulls (24 and 20 days). On 02.11.2026 the newest WEA week was 28 days old, so SECO does not always publish within 24 days. If longer delays repeat, the backfill uses some WEA weeks a few days earlier than they were available. The effect of a longer lag is measured in D17.
+Only the current version of each source is available, not past versions. If SECO, the SNB or the BFS revised older values, the backtest uses the corrected numbers. From now on every pull is stored with its date (D5).
+
+### Open: the WEA lag
+
+The 24 days were set from two pulls (24 and 20 days). On 02.11.2026 the newest WEA week was 28 days old, so SECO does not always publish within 24 days. If longer delays repeat, the backfill uses some WEA weeks a few days earlier than they were available. The effect of a longer lag is measured in D17.
 
 ## D8 · Pinned dependencies
 
-**Decision.** `uv.lock` pins every package with its exact version and hash, and is committed. Every install uses `uv sync --locked`: the CI run, the scheduled pipeline and the Docker build. `--locked` fails when `uv.lock` no longer matches `pyproject.toml`, so a forgotten `uv lock` turns CI red instead of installing something else. The old `requirements.txt` with minimum versions only was removed.
+### Decision
 
-**Split.** `dependencies` holds only what the feature pipeline runs on (pandas, pyarrow, requests, google-cloud-storage, python-dotenv). Everything else is in dependency groups: `dev` (Jupyter, Matplotlib, pytest, ruff), `train` (LightGBM, W&B, from MS3) and `ui` (Streamlit, from MS4). A plain `uv sync` adds `dev`; the other groups are installed on request (`uv sync --group train`). There are three Docker images, each with only what it needs: `features` without any group, `model` with `train`, and `ui` with `ui`. None contains the development tools. Fewer packages also mean fewer that can carry vulnerabilities.
+`uv.lock` pins every package with its exact version and hash, and is committed. Every install uses `uv sync --locked`: the CI run, the scheduled pipeline and the Docker build. `--locked` fails when `uv.lock` no longer matches `pyproject.toml`, so a forgotten `uv lock` turns CI red instead of installing something else. The old `requirements.txt` with minimum versions only was removed.
+
+### Split
+
+`dependencies` holds only what the feature pipeline runs on (pandas, pyarrow, requests, google-cloud-storage, python-dotenv). Everything else is in dependency groups: `dev` (Jupyter, Matplotlib, pytest, ruff), `train` (LightGBM, W&B, from MS3) and `ui` (Streamlit, from MS4). A plain `uv sync` adds `dev`; the other groups are installed on request (`uv sync --group train`). There are three Docker images, each with only what it needs: `features` without any group, `model` with `train`, and `ui` with `ui`. None contains the development tools. Fewer packages also mean fewer that can carry vulnerabilities.
 
 ## D9 · Reliability flags of small segments
 
-**Context.** Reviewers asked how the BFS marks unreliable values in small segments (A2, B1).
+### Context
 
-**Finding.** Values carry no brackets or symbols. Reliability is a separate `STATUS` column with SDMX observation status codes: `A` normal, `U` low reliability, `O` missing (no value), `P` provisional (monthly values only). In scope (2010Q1 onwards, without 65+) there are no `O` values, but 17 of 45 segments have `U` quarters, 7 of them in more than half of all quarters (exploration notebook, section 2–3).
+Reviewers asked how the BFS marks unreliable values in small segments (A2, B1).
 
-**Decision.**
+### Finding
+
+Values carry no brackets or symbols. Reliability is a separate `STATUS` column with SDMX observation status codes: `A` normal, `U` low reliability, `O` missing (no value), `P` provisional (monthly values only). In scope (2010Q1 onwards, without 65+) there are no `O` values, but 17 of 45 segments have `U` quarters, 7 of them in more than half of all quarters (exploration notebook, section 2–3).
+
+### Decision
+
 - The code is kept: every feature row has `status_t`, the status of the latest released value, so the model and the UI can use it.
 - All 45 segments stay in the model and the UI. The UI (MS4) shows a "low reliability" note next to segments whose latest value is `U`.
 - The success target (D10) is measured on the 28 segments without any `U` value. The 17 segments with `U` values are reported separately.
 
 ## D10 · Baseline for the success target
 
-**Context.** The proposal set a 15 % target against the seasonal-naive baseline only (B2).
+### Context
 
-**Comparison.** Both naive baselines on the stored features, forecasts as of each release date, MAE in percentage points (`uv run python -m src.training_pipeline.baselines`):
+The proposal set a 15 % target against the seasonal-naive baseline only (B2).
+
+### Comparison
+
+Both naive baselines on the stored features, forecasts as of each release date, MAE in percentage points (`uv run python -m src.training_pipeline.baselines`):
 
 | Segments | Seasonal naive (rate in t−3) | Persistence (rate in t) |
 |---|---|---|
@@ -167,15 +223,23 @@ Between SAKE releases, the weekly and monthly refresh recomputes the WEA and inf
 
 Window: the last 12 target quarters, 2023Q3–2026Q2, the same window as the walk-forward backtest in the proposal. Over all quarters since 2011Q2 the seasonal naive is better in every group, the national total included (0.377 vs 0.448).
 
-**Decision.** Seasonal naive is the stronger baseline. Because the series is not seasonally adjusted (D6), persistence carries last quarter's season into the next one. The target is restated: **the model's MAE over the last 12 quarters is at least 15 % lower than the seasonal-naive MAE on the 28 segments without `U` values, i.e. at most 0.535 pp (0.630 × 0.85).** The 17 segments with `U` values and the national total are reported against both baselines, without a target.
+### Decision
 
-**Note.** A model that predicts a year-on-year change of zero (D6) reproduces the seasonal naive exactly, so the target measures what the model adds on top of it. The numbers are recomputed with every new SAKE release.
+Seasonal naive is the stronger baseline. Because the series is not seasonally adjusted (D6), persistence carries last quarter's season into the next one. The target is restated: **the model's MAE over the last 12 quarters is at least 15 % lower than the seasonal-naive MAE on the 28 segments without `U` values, i.e. at most 0.535 pp (0.630 × 0.85).** The 17 segments with `U` values and the national total are reported against both baselines, without a target.
+
+### Note
+
+A model that predicts a year-on-year change of zero (D6) reproduces the seasonal naive exactly, so the target measures what the model adds on top of it. The numbers are recomputed with every new SAKE release.
 
 ## D11 · Data versioning without DVC
 
-**Context.** The course uses DVC for data versioning: data in a remote, a pointer file with a hash in Git.
+### Context
 
-**Decision.** The same guarantees are covered without DVC, in the bucket that also holds the feature store:
+The course uses DVC for data versioning: data in a remote, a pointer file with a hash in Git.
+
+### Decision
+
+The same guarantees are covered without DVC, in the bucket that also holds the feature store:
 
 | DVC | Here |
 |---|---|
@@ -183,23 +247,35 @@ Window: the last 12 target quarters, 2023Q3–2026Q2, the same window as the wal
 | Data in a remote (S3, GCS) | Every changed file as `raw/<source>/<download time>.csv` on GCS |
 | `git checkout` + `dvc checkout` to get a past version | Every feature version has a `manifest.json` with the hashes of its source files and the git commit of the code that built it |
 
-**Why.** The data is not edited by hand and not committed by people: it arrives from three live sources on a schedule. The pipeline therefore versions it itself, at the moment of download, with no extra tool or second remote. DVC would add value if raw data were changed manually or if expensive pipeline stages needed caching. Neither applies: a full run takes under a minute.
+### Why
+
+The data is not edited by hand and not committed by people: it arrives from three live sources on a schedule. The pipeline therefore versions it itself, at the moment of download, with no extra tool or second remote. DVC would add value if raw data were changed manually or if expensive pipeline stages needed caching. Neither applies: a full run takes under a minute.
 
 ## D12 · Daily schedule
 
-**Decision.** The feature pipeline runs daily (GitHub Actions, 05:17 UTC) instead of weekly.
+### Decision
 
-**Why.** WEA is published weekly and LIK monthly, but not on fixed weekdays, so a weekly run can be up to six days late. Unchanged files are not stored again (D5), so a run without new data costs a few seconds and one small feature version. GitHub can start scheduled runs hours late; the daily schedule makes up for skipped or late runs.
+The feature pipeline runs daily (GitHub Actions, 05:17 UTC) instead of weekly.
+
+### Why
+
+WEA is published weekly and LIK monthly, but not on fixed weekdays, so a weekly run can be up to six days late. Unchanged files are not stored again (D5), so a run without new data costs a few seconds and one small feature version. GitHub can start scheduled runs hours late; the daily schedule makes up for skipped or late runs.
 
 ## D13 · Serving: batch forecasts and one Streamlit app
 
-**Context.** The proposal planned a FastAPI backend next to a Streamlit frontend. Reviewers asked why both are needed (E3).
+### Context
 
-**Decision.** No FastAPI service. A scheduled batch inference job loads the champion model, forecasts all 45 segments and writes the forecasts to GCS. A single Streamlit app on Cloud Run reads and shows them.
+The proposal planned a FastAPI backend next to a Streamlit frontend. Reviewers asked why both are needed (E3).
 
-**Why.** The inputs of every forecast are known before anyone asks: the features of all 45 segments are already in the feature store, and choosing a segment in the UI adds no new input. An API would only return what the batch job has already computed, as a second service to deploy, secure and monitor. This is the batch shape of the inference pipeline (SW06: scheduled batch → table, UI reads the table).
+### Decision
 
-**What replaces the API's guarantees.**
+No FastAPI service. A scheduled batch inference job loads the champion model, forecasts all 45 segments and writes the forecasts to GCS. A single Streamlit app on Cloud Run reads and shows them.
+
+### Why
+
+The inputs of every forecast are known before anyone asks: the features of all 45 segments are already in the feature store, and choosing a segment in the UI adds no new input. An API would only return what the batch job has already computed, as a second service to deploy, secure and monitor. This is the batch shape of the inference pipeline (SW06: scheduled batch → table, UI reads the table).
+
+### What replaces the API's guarantees
 
 | With an API | Here |
 |---|---|
@@ -208,13 +284,19 @@ Window: the last 12 target quarters, 2023Q3–2026Q2, the same window as the wal
 | Smoke test after a deploy | The deploy workflow checks that the UI answers and that the newest forecast file carries the champion's version |
 | Prediction log | The forecast files themselves, one per run (SW06: in batch, the predictions file is the log) |
 
-**Revisit if** the UI ever needs forecasts for inputs that are not precomputed, e.g. user-defined scenarios. Then a `/predict` endpoint would earn its place.
+### When to revisit this
+
+If the UI ever needs forecasts for inputs that are not precomputed, e.g. user-defined scenarios, a `/predict` endpoint would make sense.
 
 ## D14 · Data validation on every pull
 
-**Context.** The structure checks (segments, quarters, months, STATUS codes) did not look at the numbers themselves. A source that switched units, e.g. a rate delivered as a share (0.043) instead of a percentage (4.3), would have produced a complete but wrong feature table.
+### Context
 
-**Decision.** `validate_sources` also checks every value against a plausible range, and that no period lies after the run date. A failed check stops the run before anything is written, and the scheduled job turns red.
+The structure checks (segments, quarters, months, STATUS codes) did not look at the numbers themselves. A source that switched units, e.g. a rate delivered as a share (0.043) instead of a percentage (4.3), would have produced a complete but wrong feature table.
+
+### Decision
+
+`validate_sources` also checks every value against a plausible range, and that no period lies after the run date. A failed check stops the run before anything is written, and the scheduled job turns red.
 
 | Check | Bound | Observed 2010–2026 |
 |---|---|---|
@@ -224,27 +306,43 @@ Window: the last 12 target quarters, 2023Q3–2026Q2, the same window as the wal
 | Inflation since 2010 | −10 to +15 % | −1.4 to +3.5 % |
 | Latest quarter, week, month | not after the run date | – |
 
-**Why these bounds.** Wide enough that a real crisis worse than COVID still passes (the job should not fail on real data), narrow enough to catch unit and scale changes, which shift values by a factor of 100. The national total has its own, tighter range because a scale error shows up there most clearly. The bounds are in `src/feature_pipeline/config.py`; drift on the inputs (gradual change within the bounds) is a separate check (D23).
+### Why these bounds
+
+Wide enough that a real crisis worse than COVID still passes (the job should not fail on real data), narrow enough to catch unit and scale changes, which shift values by a factor of 100. The national total has its own, tighter range because a scale error shows up there most clearly. The bounds are in `src/feature_pipeline/config.py`; drift on the inputs (gradual change within the bounds) is a separate check (D23).
 
 ## D15 · `days_since_release` as audit column only (B1)
 
-**Context.** The backfill now includes `month_end` rows at every calendar-month end between consecutive SAKE releases (B1). Each row stores `days_since_release` (as_of minus `sake_released`, in days) so the backtest can group by offset and show how the error changes between two releases.
+### Context
 
-**Decision.** `days_since_release` is an **audit column** only, not a model feature. It is in `AUDIT_COLUMNS` and excluded from `feature_columns()`.
+The backfill now includes `month_end` rows at every calendar-month end between consecutive SAKE releases (B1). Each row stores `days_since_release` (as_of minus `sake_released`, in days) so the backtest can group by offset and show how the error changes between two releases.
 
-**Why.** It says when a forecast is made, not anything about the labour market. The value would be known at inference time, so it would not leak, but with only about 60 labelled quarters every extra column makes it easier for the model to fit noise. The evaluation groups the error by it (0–30, 31–60, 61+ days); the result is in D20.
+### Decision
+
+`days_since_release` is an **audit column** only, not a model feature. It is in `AUDIT_COLUMNS` and excluded from `feature_columns()`.
+
+### Why
+
+It says when a forecast is made, not anything about the labour market. The value would be known at inference time, so it would not leak, but with only about 60 labelled quarters every extra column makes it easier for the model to fit noise. The evaluation groups the error by it (0–30, 31–60, 61+ days); the result is in D20.
 
 ## D16 · No hierarchical reconciliation (B3)
 
-**Decision.** The 45 series are forecast independently and not reconciled. The app says on every page that groups may not add up to the national total.
+### Decision
 
-**Why.** SAKE publishes rates, not counts, so the standard reconciliation constraint (sub-group counts sum to the total) cannot be applied directly. A rate-level reconciliation requires either count proxies or a specialised method (e.g. MinT on rates). The editorial summary of MS2 rates a note in the UI as enough.
+The 45 series are forecast independently and not reconciled. The app says on every page that groups may not add up to the national total.
+
+### Why
+
+SAKE publishes rates, not counts, so the standard reconciliation constraint (sub-group counts sum to the total) cannot be applied directly. A rate-level reconciliation requires either count proxies or a specialised method (e.g. MinT on rates). The editorial summary of MS2 rates a note in the UI as enough.
 
 ## D17 · Constant WEA publication lag (E2)
 
-**Context.** The backfill assumes that a WEA week is published 24 days after it starts (`WEA_LAG_DAYS`). On 02.11.2026 the newest week was 28 days old. Editorial point E2 asks to take the real date of each week from the pull log.
+### Context
 
-**Check.** Backtest of the served average with a longer lag, MAE in pp on the 28 reliable segments, snapshot of 2026-10-15:
+The backfill assumes that a WEA week is published 24 days after it starts (`WEA_LAG_DAYS`). On 02.11.2026 the newest week was 28 days old. Editorial point E2 asks to take the real date of each week from the pull log.
+
+### Check
+
+Backtest of the served average with a longer lag, MAE in pp on the 28 reliable segments, snapshot of 2026-10-15:
 
 | Lag | 2023Q3–2026Q2 | 2020Q4–2023Q3 |
 |---|---|---|
@@ -252,13 +350,19 @@ Window: the last 12 target quarters, 2023Q3–2026Q2, the same window as the wal
 | 28 days | 0.498 | 0.662 |
 | 35 days | 0.495 | 0.656 |
 
-**Decision.** Keep the constant. The result hardly depends on it, and the pull log starts in October 2026, so it could correct only the last few weeks of a history that goes back to 2010. Live forecasts are not affected: they use every week that is in the file on the day of the run.
+### Decision
+
+Keep the constant. The result hardly depends on it, and the pull log starts in October 2026, so it could correct only the last few weeks of a history that goes back to 2010. Live forecasts are not affected: they use every week that is in the file on the day of the run.
 
 ## D18 · No vintage-aware backfill (E3, MS3 A1)
 
-**Context.** Past WEA and inflation values can be revised. The backfill uses the newest file for all historical rows, because older versions were not stored before October 2026 (D7). The reviews ask how much a revision changes the forecast.
+### Context
 
-**Check.** One forecast date (2026-10-15), one model, the same other inputs, once with the WEA download of 15.10. and once with that of 25.10. (`uv run python -m src.training_pipeline.wea_revision`; weeks that are only in the later download are left out).
+Past WEA and inflation values can be revised. The backfill uses the newest file for all historical rows, because older versions were not stored before October 2026 (D7). The reviews ask how much a revision changes the forecast.
+
+### Check
+
+One forecast date (2026-10-15), one model, the same other inputs, once with the WEA download of 15.10. and once with that of 25.10. (`uv run python -m src.training_pipeline.wea_revision`; weeks that are only in the later download are left out).
 
 | | Download of 15.10. | Download of 25.10. | Change |
 |---|---|---|---|
@@ -270,17 +374,27 @@ Over all 45 segments the served forecast changes by 0.014 pp on average and by 0
 
 ## D19 · SAKE historical coverage before 2010 (B4)
 
-**Context.** Reviewer B4 asked whether SAKE has quarterly values before 2010 for the national total and gender/nationality series and whether they are comparable.
+### Context
 
-**Finding (BFS file of 15.10.2026, notebook 01).** The BFS SAKE CSV contains quarterly rows back to 1991-Q1, but before 2010 only 5 series have non-missing (`STATUS=A`) values: national total, Swiss total, foreign total, male total (all ages), and female total (all ages). Every age-group breakdown (`DETAILS_DE` ≠ Total) and every gender × nationality combination is `STATUS=O` (missing) before 2010. The full 3-way breakdown (gender × nationality × age group = 45 segments) is only available from 2010-Q1 onwards.
+Reviewer B4 asked whether SAKE has quarterly values before 2010 for the national total and gender/nationality series and whether they are comparable.
 
-**Decision.** Keep the scope at 2010Q1 as set in D7. No code change needed. Using the 5 pre-2010 series would create an unbalanced panel and complicate the pooled model for at most 76 extra training rows; the gain is negligible.
+### Finding (BFS file of 15.10.2026, notebook 01)
+
+The BFS SAKE CSV contains quarterly rows back to 1991-Q1, but before 2010 only 5 series have non-missing (`STATUS=A`) values: national total, Swiss total, foreign total, male total (all ages), and female total (all ages). Every age-group breakdown (`DETAILS_DE` ≠ Total) and every gender × nationality combination is `STATUS=O` (missing) before 2010. The full 3-way breakdown (gender × nationality × age group = 45 segments) is only available from 2010-Q1 onwards.
+
+### Decision
+
+Keep the scope at 2010Q1 as set in D7. No code change needed. Using the 5 pre-2010 series would create an unbalanced panel and complicate the pooled model for at most 76 extra training rows; the gain is negligible.
 
 ## D20 · Which model is served
 
-**Context.** Reviewer B (MS3) removed the WEA and inflation features and got a lower error in the last 12 quarters, but a higher one in the 12 quarters before. Both results were reproduced.
+### Context
 
-**Comparison.** MAE in pp on the 28 reliable segments, `uv run python -m src.training_pipeline.train --offline`, snapshot of 2026-10-15:
+Reviewer B (MS3) removed the WEA and inflation features and got a lower error in the last 12 quarters, but a higher one in the 12 quarters before. Both results were reproduced.
+
+### Comparison
+
+MAE in pp on the 28 reliable segments, `uv run python -m src.training_pipeline.train --offline`, snapshot of 2026-10-15:
 
 | Model | 2023Q3–2026Q2 | 2020Q4–2023Q3 |
 |---|---|---|
@@ -290,16 +404,21 @@ Over all 45 segments the served forecast changes by 0.014 pp on average and by 0
 | Seasonal naive | 0.630 | 0.952 |
 | Persistence | 0.672 | 0.727 |
 
-**Decision.** The served forecast is the mean of the two models (`served_model` in `config/training.toml`). Both forecasts are stored next to it in every forecast row.
+### Decision
 
-**Why.** WEA and inflation helped in the turbulent years after 2020 and hurt in the calm ones since. Nobody knows which kind of quarter comes next. The average is never the worst of the three, meets the target (D10) in the last 12 quarters, beats both baselines in both periods, and still reacts to new weekly data.
+The served forecast is the mean of the two models (`served_model` in `config/training.toml`). Both forecasts are stored next to it in every forecast row.
 
-**Limits.**
+### Why
+
+WEA and inflation helped in the turbulent years after 2020 and hurt in the calm ones since. Nobody knows which kind of quarter comes next. The average is never the worst of the three, meets the target (D10) in the last 12 quarters, beats both baselines in both periods, and still reacts to new weekly data.
+
+### Limits
+
 - The average was tried after seeing the results of the two models, so its numbers are slightly optimistic. The realised error of the next releases (D23) is the fair test.
 - The forecast does not get more accurate during a quarter (B4): over all 45 segments the MAE is 0.687 in the first 30 days after a release, 0.688 at 31 to 60 days and 0.687 later. The daily refresh keeps the estimate current, but not better. The README and the app say so.
 - WEA and inflation are the same for all 45 segments on a date and there are only about 60 labelled quarters, so the model with these features can recognise single quarters instead of learning a relation.
 
-**Alternatives considered.**
+### Alternatives considered
 
 | Option | Why not |
 |---|---|
@@ -308,26 +427,40 @@ Over all 45 segments the served forecast changes by 0.014 pp on average and by 0
 
 ## D21 · Promotion gate
 
-**Context.** The new MAE was compared with the MAE stored with the champion, which was measured on another feature version and other test quarters (E2).
+### Context
 
-**Decision.** `src/training_pipeline/promotion.py`, all errors on the same backtest rows:
+The new MAE was compared with the MAE stored with the champion, which was measured on another feature version and other test quarters (E2).
+
+### Decision
+
+`src/training_pipeline/promotion.py`, all errors on the same backtest rows:
 1. The new model must beat the seasonal naive baseline.
 2. It must not be worse than the champion.
 3. With the same error, it is promoted only if it was trained on a quarter the champion does not know. This is the normal retrain after a release.
 
-**How the champion is scored.** Its recipe (parameters and feature columns, from the model card) is backtested again on the new feature version. The fitted champion itself is not scored on the test quarters, because it was trained on most of them and would look better than it is.
+### How the champion is scored
 
-**Errors.** Only "not found" counts as "no champion". Login and network errors stop the run, and a champion whose card cannot be read is an error, not an infinite MAE.
+Its recipe (parameters and feature columns, from the model card) is backtested again on the new feature version. The fitted champion itself is not scored on the test quarters, because it was trained on most of them and would look better than it is.
+
+### Errors
+
+Only "not found" counts as "no champion". Login and network errors stop the run, and a champion whose card cannot be read is an error, not an infinite MAE.
 
 ## D22 · When a retraining is due
 
-**Context.** The trigger was "this SAKE file is not in the pull log yet". The pull log is written before the validation. If that run or its training job failed, the next run saw a known file and the retraining was lost without a message.
+### Context
 
-**Decision.** The training pipeline writes the hash of the SAKE file it was trained on to `training/last_trained.json`. The feature pipeline asks for a training as long as the current file has another hash. Forcing a training (`force_train`) is still possible.
+The trigger was "this SAKE file is not in the pull log yet". The pull log is written before the validation. If that run or its training job failed, the next run saw a known file and the retraining was lost without a message.
+
+### Decision
+
+The training pipeline writes the hash of the SAKE file it was trained on to `training/last_trained.json`. The feature pipeline asks for a training as long as the current file has another hash. Forcing a training (`force_train`) is still possible.
 
 ## D23 · Monitoring
 
-**Decision.** After every inference run, `src/inference_pipeline/monitor.py` stores a report in the bucket (`monitoring/`):
+### Decision
+
+After every inference run, `src/inference_pipeline/monitor.py` stores a report in the bucket (`monitoring/`):
 
 | Check | Compared | Available |
 |---|---|---|
@@ -337,14 +470,24 @@ Over all 45 segments the served forecast changes by 0.014 pp on average and by 0
 
 DRIFT opens a GitHub issue and shows a warning in the app. It does not start a retraining: without new labels the new model would be the same (D4).
 
-**Change from MS3.** The stability check compared `rate_t3`, a published value that cannot change between two releases, so it was always 0. It now compares the forecasts.
+### Change from MS3
+
+The stability check compared `rate_t3`, a published value that cannot change between two releases, so it was always 0. It now compares the forecasts.
 
 ## D24 · Deployment
 
-**Decision.** The Streamlit app runs on Cloud Run (`deploy.yml`): test, build, push, deploy a candidate without traffic, smoke test, switch. The smoke test checks that the app answers, that the newest forecasts come from the current champion, and that the page renders with the real data.
+### Decision
 
-**Access.** GitHub logs in to Google Cloud without a key file (Workload Identity Federation, limited to this repository). Three service accounts: the pipelines may write to the bucket, the deployer may push images and deploy, the app may only read. Setup: `scripts/setup_gcp.sh`.
+The Streamlit app runs on Cloud Run (`deploy.yml`): test, build, push, deploy a candidate without traffic, smoke test, switch. The smoke test checks that the app answers, that the newest forecasts come from the current champion, and that the page renders with the real data.
 
-**Address.** `swiss-unemployment-nowcast.web.app` (Firebase Hosting) forwards to the Cloud Run address, which contains a generated ID and cannot be chosen.
+### Access
 
-**Cost.** No minimum instance, so an idle app costs nothing. The price is a cold start of some seconds after a quiet night. At most two instances, which caps the bill.
+GitHub logs in to Google Cloud without a key file (Workload Identity Federation, limited to this repository). Three service accounts: the pipelines may write to the bucket, the deployer may push images and deploy, the app may only read. Setup: `scripts/setup_gcp.sh`.
+
+### Address
+
+`swiss-unemployment-nowcast.web.app` (Firebase Hosting) forwards to the Cloud Run address, which contains a generated ID and cannot be chosen.
+
+### Cost
+
+No minimum instance, so an idle app costs nothing. The price is a cold start of some seconds after a quiet night. At most two instances, which caps the bill.
